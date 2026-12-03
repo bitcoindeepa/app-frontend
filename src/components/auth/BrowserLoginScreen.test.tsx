@@ -25,6 +25,18 @@ vi.mock("@/components/auth/LandingShell", () => ({
   LogoStage: () => null,
 }));
 
+// NEXT_PUBLIC_CEYPASS_LOGIN, switched per test
+const flags = vi.hoisted(() => ({ ceypass: true }));
+vi.mock("@/lib/constants", async (original) => {
+  const actual = await original<typeof import("@/lib/constants")>();
+  return {
+    ...actual,
+    get CEYPASS_LOGIN_ENABLED() {
+      return flags.ceypass;
+    },
+  };
+});
+
 startBackend();
 
 const supportsPasskeys = vi.mocked(browserSupportsWebAuthn);
@@ -48,6 +60,7 @@ function notAllowed() {
 }
 
 beforeEach(() => {
+  flags.ceypass = true;
   setPlatform(webPlatform());
   signOut();
   sessionStorage.clear();
@@ -74,6 +87,30 @@ describe("BrowserLoginScreen", () => {
     });
   });
 
+  describe("Sign in with CeyPass", () => {
+    it("leaves for the backend's CeyPass login, marked as a login", async () => {
+      const { user } = open();
+      await user.click(screen.getByRole("button", { name: "Sign in with CeyPass" }));
+      expect(assign).toHaveBeenCalledExactlyOnceWith(
+        "https://api.test/auth/ceypass/start?return_to=%2Fdashboard%3Ftab%3Dwallet"
+      );
+      expect(sessionStorage.getItem("bitcoin-deepa-login-started")).not.toBeNull();
+    });
+
+    it("is hidden until it's switched on", () => {
+      flags.ceypass = false;
+      open();
+      expect(screen.queryByRole("button", { name: "Sign in with CeyPass" })).toBeNull();
+    });
+
+    it("explains a CeyPass error the backend sent back", () => {
+      open("/?login_error=missing_link_id");
+      expect(screen.getByRole("alert").textContent).toBe(
+        "CeyPass didn't share your account. Please try again."
+      );
+    });
+  });
+
   describe("a login that failed", () => {
     it("explains the error the backend sent back, then drops it from the address", () => {
       open("/?login_error=cancelled&ref=FRIEND7");
@@ -86,9 +123,7 @@ describe("BrowserLoginScreen", () => {
 
     it("never shows the code itself, whatever it says", () => {
       open("/?login_error=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E");
-      expect(screen.getByRole("alert").textContent).toBe(
-        "Couldn't sign you in with Telegram. Please try again."
-      );
+      expect(screen.getByRole("alert").textContent).toBe("Couldn't sign you in. Please try again.");
       expect(document.querySelector("img[src='x']")).toBeNull();
     });
 

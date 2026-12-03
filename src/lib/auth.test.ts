@@ -495,17 +495,6 @@ describe("Sign in with CeyPass", () => {
     );
   });
 
-  it("connects without marking a login (the session stays as it is)", async () => {
-    const auth = await loadAuth();
-    const assign = vi.fn();
-    vi.stubGlobal("location", { assign });
-    auth.startCeyPassConnect("/dashboard/profile");
-    expect(sessionStorage.getItem("bitcoin-deepa-login-started")).toBeNull();
-    expect(assign).toHaveBeenCalledExactlyOnceWith(
-      `${API}/auth/ceypass/start?return_to=%2Fdashboard%2Fprofile&connect=1`
-    );
-  });
-
   it.each(["https://evil.example", "//evil.example", "javascript:alert(1)"])(
     "doesn't ask to come back to %s",
     async (returnTo) => {
@@ -518,6 +507,7 @@ describe("Sign in with CeyPass", () => {
     ["ceypass_in_use", "That CeyPass account is already used by another Bitcoin Deepa account."],
     ["ceypass_other_account", "Your account is already connected to a different CeyPass account."],
     ["bad_state", "That link expired. Please try again."],
+    ["passkey_required", "Unlock the app with your passkey, then try again."],
     ["<b>x</b>", "Couldn't connect CeyPass. Please try again."],
   ])("explains the connect error %j", async (code, message) => {
     const auth = await loadAuth();

@@ -272,28 +272,12 @@ export function startCeyPassLogin(returnTo?: string): void {
   window.location.assign(ceyPassUrl({ returnTo }));
 }
 
-/**
- * Connect CeyPass to the signed-in member (Settings). The session stays as it
- * is, so this isn't a login: CeyPass sends them back to `returnTo` with
- * ?ceypass=connected or ?ceypass_error=<code> (ceyPassConnectMessage).
- */
-export function startCeyPassConnect(returnTo: string): void {
-  window.location.assign(ceyPassUrl({ returnTo, connect: true }));
-}
-
-/** Where a CeyPass sign-in (or connect) starts */
-export function ceyPassUrl({
-  returnTo,
-  connect,
-}: {
-  returnTo?: string;
-  connect?: boolean;
-}): string {
+/** Where a CeyPass sign-in starts (connecting goes through useConnectCeyPass) */
+export function ceyPassUrl({ returnTo }: { returnTo?: string }): string {
   const params = new URLSearchParams();
   if (returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")) {
     params.set("return_to", returnTo);
   }
-  if (connect) params.set("connect", "1");
   const query = params.toString();
   return `${API_BASE_URL}/auth/ceypass/start${query ? `?${query}` : ""}`;
 }
@@ -309,6 +293,10 @@ export function ceyPassConnectMessage(code: string): string {
       return "CeyPass isn't available right now.";
     case "rate_limited":
       return "Too many attempts. Please wait a minute and try again.";
+    case "passkey_required":
+      return "Unlock the app with your passkey, then try again.";
+    case "ceypass_only_sign_in":
+      return "CeyPass is how you sign in to this account, so it can't be disconnected.";
     case "attempt_expired":
     case "bad_state":
       return "That link expired. Please try again.";

@@ -4,6 +4,7 @@ import { screen } from "@testing-library/react";
 import { stubLocation } from "@/test/dom";
 import { userMe } from "@/test/fixtures";
 import { setPlatform, webPlatform } from "@/test/platform";
+import { usePlatform } from "@/platform";
 import { renderScreen } from "@/test/render";
 import { backend, startBackend } from "@/test/server";
 import { signInWeb, signOut } from "@/test/session";
@@ -33,18 +34,56 @@ beforeEach(async () => {
 });
 
 describe("CeyPassRow", () => {
-  it("connects through CeyPass and comes back to settings, without starting a login", async () => {
+  it("asks the backend to start the connect, then goes to CeyPass, without starting a login", async () => {
     const { user } = open("/dashboard/profile");
+    const seen = backend("POST", "/auth/ceypass/connect", { url: "https://pass.test/consent" });
     await user.click(await screen.findByRole("button", { name: "Connect" }));
-    expect(assign).toHaveBeenCalledExactlyOnceWith(
-      "https://api.test/auth/ceypass/start?return_to=%2Fdashboard%2Fprofile&connect=1"
-    );
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledOnce());
+    expect(assign).toHaveBeenCalledWith("https://pass.test/consent");
+    expect(seen[0].body).toEqual({ return_to: "/dashboard/profile" });
     expect(sessionStorage.getItem("bitcoin-deepa-login-started")).toBeNull();
   });
 
-  it("shows a connected account, with nothing to press", async () => {
-    open("/dashboard/profile", userMe({ ceypass_link_id: "lnk_abcdefgh12" }));
+  it("leaves a locked app to the passkey lock, with no error of its own", async () => {
+    const { user } = open("/dashboard/profile");
+    backend("POST", "/auth/ceypass/connect", () =>
+      Response.json({ code: "passkey_required", message: "Unlock first" }, { status: 403 })
+    );
+    await user.click(await screen.findByRole("button", { name: "Connect" }));
+    await vi.waitFor(() =>
+      expect((screen.getByRole("button", { name: "Connect" }) as HTMLButtonElement).disabled).toBe(
+        false
+      )
+    );
+    expect(assign).not.toHaveBeenCalled();
+    expect(screen.queryByText("Couldn't connect CeyPass")).toBeNull();
+  });
+
+  it("disconnects after asking", async () => {
+    const { user } = open("/dashboard/profile", userMe({ ceypass_link_id: "lnk_abcdefgh12" }));
+    const seen = backend("DELETE", "/auth/ceypass", () => {
+      // The profile read again afterwards no longer has it
+      backend("GET", "/user/me", userMe({ ceypass_link_id: null }));
+      return new Response(null, { status: 204 });
+    });
+    await user.click(await screen.findByRole("button", { name: "Disconnect" }));
+    expect(await screen.findByText("CeyPass disconnected")).toBeTruthy();
+    expect(seen).toHaveLength(1);
+    expect(usePlatform().confirm).toHaveBeenCalledOnce();
+    expect(await screen.findByRole("button", { name: "Connect" })).toBeTruthy();
+  });
+
+  it("can't disconnect a member who joined with CeyPass", async () => {
+    open(
+      "/dashboard/profile",
+      userMe({
+        id: "6f1c2a0e-1b2c-4d3e-8f90-123456789abc",
+        telegram_id: null,
+        ceypass_link_id: "lnk_abcdefgh12",
+      })
+    );
     expect(await screen.findByText("Connected")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
   });
 

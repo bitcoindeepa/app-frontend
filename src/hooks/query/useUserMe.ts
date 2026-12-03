@@ -24,6 +24,8 @@ export interface UserMe {
   username?: string | null;
   /** Their CeyPass link (`lnk_...`) once they connected CeyPass; null until then */
   ceypass_link_id?: string | null;
+  /** Their Telegram id; null for a member who joined with CeyPass (no Telegram) */
+  telegram_id?: string | number | null;
 }
 
 export const userMeOptions = () =>

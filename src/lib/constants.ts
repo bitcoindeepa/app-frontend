@@ -26,3 +26,10 @@ export const getInviteUrl = (userId: string) =>
 // browser with credentials (its CORS allows this app's origin, APP_URL).
 // Baked in at build time.
 export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL || "").replace(/\/$/, "");
+
+/**
+ * "Sign in with CeyPass" (the shared Ceylon Cash account) on the web: off
+ * until the backend has CEYPASS_CLIENT_ID, since a button that only answers
+ * "not available" would be worse than none.
+ */
+export const CEYPASS_LOGIN_ENABLED = process.env.NEXT_PUBLIC_CEYPASS_LOGIN === "true";

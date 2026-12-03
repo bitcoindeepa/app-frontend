@@ -7,6 +7,7 @@ import { LandingShell, LogoStage } from "@/components/auth/LandingShell";
 import { UserProgress } from "@/components/auth/UserProgress";
 import { loginErrorMessage } from "@/lib/auth";
 import {
+  CEYPASS_LOGIN_ENABLED,
   TELEGRAM_BOT_USERNAME,
   TELEGRAM_MINI_APP_DEEP_LINK,
   TELEGRAM_MINI_APP_URL,
@@ -14,6 +15,7 @@ import {
 import { usePlatform } from "@/platform";
 import TelegramLoginButton from "@/components/auth/TelegramLoginButton";
 import { PasskeyLoginButton } from "@/components/auth/PasskeyLoginButton";
+import { CeyPassLoginButton } from "@/components/auth/CeyPassLoginButton";
 import { InstallButton } from "@/pwa";
 
 /**
@@ -60,8 +62,10 @@ function openMiniApp(e: React.MouseEvent<HTMLAnchorElement>, isMobile: boolean) 
  * Shown when the app is opened outside Telegram (a plain browser tab).
  * "Log In with Telegram" is a redirect through the backend (OIDC), which
  * comes back with a session cookie; useSession then moves the user on. A
- * failed login comes back here with ?login_error=<code>. Members who added a
- * passkey can sign in with it instead (PasskeyLoginButton).
+ * failed login comes back here with ?login_error=<code>. "Sign in with
+ * CeyPass" works the same way (CeyPassLoginButton, while
+ * NEXT_PUBLIC_CEYPASS_LOGIN is on). Members who added a passkey can sign in
+ * with it instead (PasskeyLoginButton).
  */
 export default function BrowserLoginScreen() {
   const { isMobileDevice } = usePlatform();
@@ -99,6 +103,7 @@ export default function BrowserLoginScreen() {
 
       <div className="stagger mt-8 flex w-full flex-col gap-3">
         <TelegramLoginButton className="w-full" />
+        {CEYPASS_LOGIN_ENABLED && <CeyPassLoginButton className="w-full" />}
         <PasskeyLoginButton onError={setPasskeyError} />
         {error && (
           <p role="alert" className="text-loss text-center text-[13px] font-semibold">

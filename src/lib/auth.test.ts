@@ -472,12 +472,56 @@ describe("web login", () => {
     ["attempt_expired", "That login link expired. Please try again."],
     ["bad_state", "That login link expired. Please try again."],
     ["missing_telegram_id", "Telegram didn't share your account ID. Please try again."],
-    ["not_configured", "Telegram login isn't available right now."],
+    ["missing_link_id", "CeyPass didn't share your account. Please try again."],
+    ["not_configured", "That sign-in isn't available right now."],
     ["rate_limited", "Too many attempts. Please wait a minute and try again."],
-    ["<script>alert(1)</script>", "Couldn't sign you in with Telegram. Please try again."],
+    ["signed_out", "Your session ended. Sign in, then connect CeyPass from Settings."],
+    ["<script>alert(1)</script>", "Couldn't sign you in. Please try again."],
   ])("explains the login error %j", async (code, message) => {
     const auth = await loadAuth();
     expect(auth.loginErrorMessage(code)).toBe(message);
+  });
+});
+
+describe("Sign in with CeyPass", () => {
+  it("marks the login as started, then leaves for CeyPass", async () => {
+    const auth = await loadAuth();
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    auth.startCeyPassLogin("/dashboard");
+    expect(Number(sessionStorage.getItem("bitcoin-deepa-login-started"))).toBeGreaterThan(0);
+    expect(assign).toHaveBeenCalledExactlyOnceWith(
+      `${API}/auth/ceypass/start?return_to=%2Fdashboard`
+    );
+  });
+
+  it("connects without marking a login (the session stays as it is)", async () => {
+    const auth = await loadAuth();
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    auth.startCeyPassConnect("/dashboard/profile");
+    expect(sessionStorage.getItem("bitcoin-deepa-login-started")).toBeNull();
+    expect(assign).toHaveBeenCalledExactlyOnceWith(
+      `${API}/auth/ceypass/start?return_to=%2Fdashboard%2Fprofile&connect=1`
+    );
+  });
+
+  it.each(["https://evil.example", "//evil.example", "javascript:alert(1)"])(
+    "doesn't ask to come back to %s",
+    async (returnTo) => {
+      const auth = await loadAuth();
+      expect(auth.ceyPassUrl({ returnTo })).toBe(`${API}/auth/ceypass/start`);
+    }
+  );
+
+  it.each([
+    ["ceypass_in_use", "That CeyPass account is already used by another Bitcoin Deepa account."],
+    ["ceypass_other_account", "Your account is already connected to a different CeyPass account."],
+    ["bad_state", "That link expired. Please try again."],
+    ["<b>x</b>", "Couldn't connect CeyPass. Please try again."],
+  ])("explains the connect error %j", async (code, message) => {
+    const auth = await loadAuth();
+    expect(auth.ceyPassConnectMessage(code)).toBe(message);
   });
 });
 

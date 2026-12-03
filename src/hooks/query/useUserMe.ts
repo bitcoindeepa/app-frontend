@@ -22,6 +22,8 @@ export interface UserMe {
   avatar_seed?: string | null;
   /** The member's Bitcoin Deepa @username (not Telegram's); null until claimed, then permanent */
   username?: string | null;
+  /** Their CeyPass link (`lnk_...`) once they connected CeyPass; null until then */
+  ceypass_link_id?: string | null;
 }
 
 export const userMeOptions = () =>

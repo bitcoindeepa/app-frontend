@@ -71,7 +71,8 @@ export function CeyPassRow() {
   const disconnectCeyPass = async () => {
     const confirmed = await platform.confirm({
       title: "Disconnect CeyPass?",
-      message: "You'll sign in with Telegram or a passkey instead.",
+      message:
+        "You'll sign in with Telegram or a passkey instead, and you'll be logged out on your other devices.",
       confirmText: "Disconnect",
       destructive: true,
     });

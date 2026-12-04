@@ -291,16 +291,17 @@ function buyTimeline(order: BuyOrder | undefined): { label: string; state: Timel
   const settled = paid && order.settled;
   return [
     { label: "Checkout initiated", state: "done" },
-    {
-      label: paid ? "Payment has been confirmed" : "Payment is being confirmed by PayHere",
-      state: paid ? "done" : "active",
-    },
+    paid
+      ? { label: "Payment confirmed by PayHere", state: "done" }
+      : { label: "Confirming payment with PayHere...", state: "active" },
     {
       label: settled
         ? "Sats settled"
         : order?.held
-          ? "Checked by our team"
-          : "Settling sats to your wallet",
+          ? "Being checked by our team..."
+          : paid
+            ? "Settling sats to your wallet..."
+            : "Settling sats to your wallet",
       state: settled ? "done" : paid ? "active" : "todo",
     },
   ];

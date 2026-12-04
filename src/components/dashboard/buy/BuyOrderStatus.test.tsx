@@ -107,7 +107,7 @@ describe("BuyOrderStatus", () => {
       show(order({ status: "SUCCESS", held: true, satoshis: 16_000 }));
       expect(await heading("Payment under review")).toBeTruthy();
       expect(screen.getByText(/our team is checking it before sending your sats/)).toBeTruthy();
-      expect(screen.getByText("Checked by our team")).toBeTruthy();
+      expect(screen.getByText("Being checked by our team...")).toBeTruthy();
       expect(hasBuyAgain()).toBe(false);
     });
   });
@@ -117,16 +117,16 @@ describe("BuyOrderStatus", () => {
       show(order());
       await heading("Waiting for PayHere");
       expect(screen.getByText("Checkout initiated")).toBeTruthy();
-      expect(screen.getByText("Payment is being confirmed by PayHere")).toBeTruthy();
+      expect(screen.getByText("Confirming payment with PayHere...")).toBeTruthy();
       expect(screen.getByText("Settling sats to your wallet")).toBeTruthy();
       expect(screen.queryByText("Sats added to your wallet")).toBeNull();
     });
 
     it("marks the payment confirmed once PayHere confirms it", async () => {
       show(order({ status: "SUCCESS", satoshis: 16_000 }));
-      await screen.findByText("Payment has been confirmed");
-      expect(screen.queryByText("Payment is being confirmed by PayHere")).toBeNull();
-      expect(screen.getByText("Settling sats to your wallet")).toBeTruthy();
+      await screen.findByText("Payment confirmed by PayHere");
+      expect(screen.queryByText("Confirming payment with PayHere...")).toBeNull();
+      expect(screen.getByText("Settling sats to your wallet...")).toBeTruthy();
     });
   });
 

@@ -39,6 +39,7 @@ Tests sit next to the code as `*.test.ts` and run in Node in the `Asia/Colombo` 
 
 - Mobile-first, `max-w-md` single column.
 - Rupees: every displayed LKR value has two decimals (`fmtLkr` / `fmtLkrCurrency` / `fmtLkrExact` in `src/lib/formatters.ts`); don't `Math.round` before formatting. Only typed amount inputs and whole-rupee preset chips (`fmtLkrPreset`, calculator and Buy) stay whole, and compact chart/price labels (`fmtLkrCurrencyCompact`, `29.5M`) stay abbreviated.
+- Activity asks `/transaction/list` with `include_pending=true`: a one-time checkout PayHere hasn't confirmed yet comes back as `PENDING_BUY` (`pendingBuys` from `useTransactionHistory`, never in `transactions`, so the chart and metrics ignore it) and shows as a "Confirming" row that opens `/dashboard/buy?buy_order=`. While one is pending the history reloads every 10 s until the purchase replaces it; an expired one is dropped on the client too.
 - Send confirms with a normal button (no press-and-hold); Sell still uses `HoldButton`.
 - Fast launch (`src/lib/launch-redirect.ts`): a `<head>` script sends returning members straight to `/dashboard`; `web_app_ready` is sent from the end of `<body>`.
 - `next.config.mjs` forces `Cache-Control: no-store` on non-static routes (Telegram Desktop caches stale HTML): don't remove. `allowedDevOrigins` allows `*.sats.day` / `*.ngrok-free.app` tunnels.

@@ -102,6 +102,20 @@ describe("BuyOrderStatus", () => {
     });
   });
 
+  describe("once PayHere confirms", () => {
+    it("refreshes the history so Activity shows the purchase, not the checkout", async () => {
+      const { invalidated } = show(order({ status: "SUCCESS", satoshis: 16_000 }));
+      await screen.findByText("Sending 16,000 sats to your wallet…");
+      expect(invalidated()).toEqual([["transactions"]]);
+    });
+
+    it("leaves the history alone while PayHere hasn't confirmed", async () => {
+      const { invalidated } = show(order());
+      await heading("Waiting for PayHere");
+      expect(invalidated()).toEqual([]);
+    });
+  });
+
   describe("done", () => {
     it("celebrates once, shows the sats and refreshes the wallet and history", async () => {
       const { invalidated, rerender } = show(

@@ -163,7 +163,9 @@ src/
 - **API calls.** Everything goes through `fetchy` (`src/lib/fetchy.ts`), which talks to the backend directly and
   attaches the session. TanStack Query owns caching; `/api/user` is the only Next API route.
 - **Payments.** Plans and one-time buys redirect to PayHere and come back to `/payment/success` or
-  `/payment/cancel`.
+  `/payment/cancel`, where a one-time buy follows its order until the sats arrive. Until PayHere confirms it,
+  the buy shows in Activity as "Confirming" (the backend's `PENDING_BUY` history items), and the purchase
+  replaces that row once it lands.
 - **PWA.** The service worker is built from `src/sw.template.js` into `public/sw.js` (don't edit that one). It
   caches only hashed static assets and icons, never HTML, API calls or user data.
 - **Mobile first.** A single `max-w-md` column with bottom navigation (Wallet, Activity, Plans, News), expanded

@@ -150,6 +150,14 @@ export function BuyOrderStatus({
   const notFound = error instanceof FetchyError && error.status === 404;
   const celebrated = useRef(false);
 
+  // PayHere confirmed (any outcome): the history swaps its "Confirming" row
+  // for the purchase now, not at the next reload. Once done, the effect below
+  // refreshes it with the wallet.
+  const recorded = !!order && order.status !== "AWAITING_PAYMENT" && !done;
+  useEffect(() => {
+    if (recorded) void queryClient.invalidateQueries({ queryKey: ["transactions"] });
+  }, [recorded, queryClient]);
+
   useEffect(() => {
     if (!done || celebrated.current) return;
     celebrated.current = true;

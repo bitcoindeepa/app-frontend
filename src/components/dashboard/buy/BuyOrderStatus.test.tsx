@@ -102,6 +102,24 @@ describe("BuyOrderStatus", () => {
     });
   });
 
+  describe("the timeline", () => {
+    it("says the payment is being confirmed, then that it was, then that the sats are settling", async () => {
+      show(order());
+      await heading("Waiting for PayHere");
+      expect(screen.getByText("Checkout initiated")).toBeTruthy();
+      expect(screen.getByText("Payment is being confirmed by PayHere")).toBeTruthy();
+      expect(screen.getByText("Settling sats to your wallet")).toBeTruthy();
+      expect(screen.queryByText("Sats added to your wallet")).toBeNull();
+    });
+
+    it("marks the payment confirmed once PayHere confirms it", async () => {
+      show(order({ status: "SUCCESS", satoshis: 16_000 }));
+      await screen.findByText("Payment has been confirmed");
+      expect(screen.queryByText("Payment is being confirmed by PayHere")).toBeNull();
+      expect(screen.getByText("Settling sats to your wallet")).toBeTruthy();
+    });
+  });
+
   describe("once PayHere confirms", () => {
     it("refreshes the history so Activity shows the purchase, not the checkout", async () => {
       const { invalidated } = show(order({ status: "SUCCESS", satoshis: 16_000 }));

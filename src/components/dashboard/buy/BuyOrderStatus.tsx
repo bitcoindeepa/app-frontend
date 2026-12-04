@@ -277,19 +277,25 @@ export function BuyOrderStatus({
 }
 
 /**
- * Checkout → PayHere confirms → sats sent (or a person checks a held
- * payment first) → in the wallet.
+ * Checkout → PayHere confirms → sats settled (or a person checks a held
+ * payment first). Each step says what is happening, then what happened.
  */
 function buyTimeline(order: BuyOrder | undefined): { label: string; state: TimelineState }[] {
   const paid = order?.status === "SUCCESS";
   const settled = paid && order.settled;
   return [
-    { label: "Checkout opened", state: "done" },
-    { label: "Payment confirmed by PayHere", state: paid ? "done" : "active" },
+    { label: "Checkout initiated", state: "done" },
     {
-      label: order?.held ? "Checked by our team" : "Sending sats to your wallet",
+      label: paid ? "Payment has been confirmed" : "Payment is being confirmed by PayHere",
+      state: paid ? "done" : "active",
+    },
+    {
+      label: settled
+        ? "Sats settled"
+        : order?.held
+          ? "Checked by our team"
+          : "Settling sats to your wallet",
       state: settled ? "done" : paid ? "active" : "todo",
     },
-    { label: "Sats added to your wallet", state: settled ? "done" : "todo" },
   ];
 }

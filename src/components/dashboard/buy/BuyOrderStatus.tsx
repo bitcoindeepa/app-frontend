@@ -251,7 +251,7 @@ export function BuyOrderStatus({
         {rows.length > 0 && <KeyValueList rows={rows} />}
       </div>
 
-      <div className="flex w-full flex-col gap-1 pt-2">
+      <div className="flex w-full flex-col gap-1 pt-2 empty:hidden">
         {retry && (
           <Button variant="secondary" loading={isFetching} onClick={() => void refetch()}>
             Try again
@@ -276,7 +276,7 @@ export function BuyOrderStatus({
   );
 
   if (inSheet) {
-    return <div className="flex h-full flex-col gap-5 px-4 pb-4">{content}</div>;
+    return <div className="flex flex-col gap-5 px-4 pb-4">{content}</div>;
   }
 
   return <ResultShell>{content}</ResultShell>;

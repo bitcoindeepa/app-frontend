@@ -5,7 +5,7 @@ import { BuyOrderStatus } from "@/components/dashboard/buy/BuyOrderStatus";
 
 /**
  * A one-time buy's live status, over whatever screen the member was on (back
- * from PayHere, or a "Confirming" row in Activity). 90% of the screen; swipe
+ * from PayHere, or a "Confirming" row in Activity). As tall as its content, at most 90% of the screen; swipe
  * it down to close.
  */
 export default function PurchaseSheet({
@@ -26,7 +26,7 @@ export default function PurchaseSheet({
       open={open}
       onOpenChange={onOpenChange}
       title="Purchase"
-      className="h-[90dvh] min-[640px]:h-[88dvh]"
+      className="max-h-[90dvh] min-[640px]:max-h-[88dvh]"
     >
       <BuyOrderStatus
         orderId={orderId}

@@ -57,8 +57,8 @@ export type ActivityEntry = ActivityItem & {
     /** LKR taken as fees (gross minus the amount that bought BTC); only when the backend sent it */
     feeLkr?: number;
   };
-  /** Tapping the row opens this page instead of the details sheet */
-  href?: string;
+  /** A one-time buy PayHere hasn't confirmed: tapping the row opens its purchase sheet */
+  buyOrderId?: string;
 };
 
 export type ActivityCategory = "all" | "transactions" | "tasks" | "plans";
@@ -126,7 +126,7 @@ export function mapDcaTransactionToActivityItem(tx: DcaTransaction): ActivityEnt
 // A one-time checkout PayHere hasn't confirmed yet: shown from the moment the
 // member is back from PayHere, until the purchase replaces it (or the checkout
 // expires unpaid). No sats yet, so the amount column reads "Confirming";
-// tapping it opens the purchase's live status page.
+// tapping it opens the purchase's live status sheet.
 export function mapPendingBuyToActivityItem(order: BuyOrder): ActivityEntry {
   return {
     id: `buy-order-${order.order_id}`,
@@ -142,7 +142,7 @@ export function mapPendingBuyToActivityItem(order: BuyOrder): ActivityEntry {
       btcSats: 0,
       transactionId: order.order_id,
     },
-    href: `/dashboard/buy?buy_order=${order.order_id}`,
+    buyOrderId: order.order_id,
   };
 }
 

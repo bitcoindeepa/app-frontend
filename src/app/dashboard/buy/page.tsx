@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Emoji } from "@/components/ui/emoji";
 import { useSheets } from "@/components/dashboard/sheets";
-import { BuyOrderStatus } from "@/components/dashboard/buy/BuyOrderStatus";
 import { fmtFeePercent } from "@/components/dashboard/trade/useBuyFlow";
 import { useBuyPrice } from "@/hooks/query/useBuy";
 import { fmtLkrCurrency } from "@/lib/formatters";
@@ -15,17 +14,30 @@ import { haptic } from "@/platform";
 
 /**
  * /dashboard/buy opens the Buy sheet (deep links, "Buy again").
- * /dashboard/buy?buy_order=<id> shows that purchase's status in the shell.
+ * /dashboard/buy?buy_order=<id> opens that purchase's status as a sheet over
+ * the wallet.
  */
 function BuyContent() {
   const params = useSearchParams();
   const orderId = params.get("buy_order");
   if (orderId) {
-    return (
-      <BuyOrderStatus orderId={orderId} cancelled={params.get("cancelled") === "1"} embedded />
-    );
+    return <OpenPurchase orderId={orderId} cancelled={params.get("cancelled") === "1"} />;
   }
   return <BuyStart />;
+}
+
+function OpenPurchase({ orderId, cancelled }: { orderId: string; cancelled: boolean }) {
+  const router = useRouter();
+  const { openPurchase } = useSheets();
+  // Once: the sheet lives in the dashboard layout, so it stays open on the wallet
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    openPurchase(orderId, { cancelled });
+    router.replace("/dashboard");
+  }, [orderId, cancelled, openPurchase, router]);
+  return null;
 }
 
 function BuyStart() {

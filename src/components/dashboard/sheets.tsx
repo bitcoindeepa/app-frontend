@@ -16,6 +16,8 @@ interface SheetsContextValue {
   openAddBank: () => void;
   /** LKR / USD / BTC / sats calculator (Total value card). */
   openCalculator: () => void;
+  /** A one-time buy's status (back from PayHere, or a pending buy in Activity). */
+  openPurchase: (orderId: string, options?: { cancelled?: boolean }) => void;
 }
 
 const SheetsContext = createContext<SheetsContextValue | null>(null);
@@ -29,6 +31,7 @@ const AddBankAccountSheet = dynamic(
   { ssr: false }
 );
 const CalculatorSheet = dynamic(() => import("./calculator/CalculatorSheet"), { ssr: false });
+const PurchaseSheet = dynamic(() => import("./buy/PurchaseSheet"), { ssr: false });
 
 /** App-level sheets any dashboard screen can open. Mounted once in the dashboard layout. */
 export function SheetsProvider({ children }: { children: React.ReactNode }) {
@@ -39,6 +42,12 @@ export function SheetsProvider({ children }: { children: React.ReactNode }) {
   const [addBank, setAddBank] = useState<{ open: boolean; key: number } | null>(null);
   const [calcOpen, setCalcOpen] = useState(false);
   const [calcMounted, setCalcMounted] = useState(false);
+  const [purchase, setPurchase] = useState<{
+    open: boolean;
+    orderId: string;
+    cancelled: boolean;
+    key: number;
+  } | null>(null);
 
   const openSettings = useCallback(() => {
     setSettingsMounted(true);
@@ -62,9 +71,20 @@ export function SheetsProvider({ children }: { children: React.ReactNode }) {
     setCalcOpen(true);
   }, []);
 
+  const openPurchase = useCallback(
+    (orderId: string, options?: { cancelled?: boolean }) =>
+      setPurchase((p) => ({
+        open: true,
+        orderId,
+        cancelled: options?.cancelled ?? false,
+        key: (p?.key ?? 0) + 1,
+      })),
+    []
+  );
+
   const value = useMemo(
-    () => ({ openSettings, openTrade, openSend, openAddBank, openCalculator }),
-    [openSettings, openTrade, openSend, openAddBank, openCalculator]
+    () => ({ openSettings, openTrade, openSend, openAddBank, openCalculator, openPurchase }),
+    [openSettings, openTrade, openSend, openAddBank, openCalculator, openPurchase]
   );
 
   return (
@@ -97,6 +117,16 @@ export function SheetsProvider({ children }: { children: React.ReactNode }) {
         />
       )}
       {calcMounted && <CalculatorSheet open={calcOpen} onOpenChange={setCalcOpen} />}
+      {purchase && (
+        <PurchaseSheet
+          key={`purchase-${purchase.key}`}
+          orderId={purchase.orderId}
+          cancelled={purchase.cancelled}
+          open={purchase.open}
+          onOpenChange={(open) => setPurchase((p) => (p ? { ...p, open } : p))}
+          onBuyAgain={() => openTrade("buy")}
+        />
+      )}
     </SheetsContext>
   );
 }

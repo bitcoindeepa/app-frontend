@@ -13,6 +13,8 @@ import ActivityPage from "@/app/dashboard/activity/page";
 vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+const sheets = vi.hoisted(() => ({ openPurchase: vi.fn() }));
+vi.mock("@/components/dashboard/sheets", () => ({ useSheets: () => sheets }));
 
 startBackend();
 
@@ -378,7 +380,7 @@ describe("the Activity page", () => {
   });
 
   describe("buys PayHere hasn't confirmed yet", () => {
-    it("shows the checkout as Confirming and opens its status page", async () => {
+    it("shows the checkout as Confirming and opens its status sheet", async () => {
       const { lists } = history({ list: [pendingBuy()] });
       const { user } = renderScreen(<ActivityPage />);
 
@@ -389,9 +391,7 @@ describe("the Activity page", () => {
       expect(new URLSearchParams(lists[0].query).get("include_pending")).toBe("true");
 
       await user.click(row);
-      expect(router.push).toHaveBeenCalledWith(
-        "/dashboard/buy?buy_order=0b9f3c1e-2a4d-4e8f-9c1a-5d6e7f8a9b0c"
-      );
+      expect(sheets.openPurchase).toHaveBeenCalledWith("0b9f3c1e-2a4d-4e8f-9c1a-5d6e7f8a9b0c");
     });
 
     it("leaves out a checkout that has expired", async () => {

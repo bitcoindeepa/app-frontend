@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { cn } from "cn";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -9,6 +8,7 @@ import { Emoji } from "@/components/ui/emoji";
 import { KeyValueList } from "@/components/ui/section";
 import { Sheet } from "@/components/ui/sheet";
 import { haptic } from "@/platform";
+import { useSheets } from "@/components/dashboard/sheets";
 import { ACTIVITY_ICON, ACTIVITY_TITLE, type ActivityEntry } from "@/lib/activity";
 import {
   LKR_SYMBOL,
@@ -69,7 +69,7 @@ export interface ActivityRowProps {
 }
 
 export function ActivityRow({ item, visible }: ActivityRowProps) {
-  const router = useRouter();
+  const { openPurchase } = useSheets();
   const [open, setOpen] = useState(false);
   // The sheet mounts on first open only, not once per row in a long list
   const [mounted, setMounted] = useState(false);
@@ -96,11 +96,11 @@ export function ActivityRow({ item, visible }: ActivityRowProps) {
     <>
       <button
         type="button"
-        aria-haspopup={item.href ? undefined : "dialog"}
+        aria-haspopup="dialog"
         onClick={() => {
           haptic.select();
-          if (item.href) {
-            router.push(item.href);
+          if (item.buyOrderId) {
+            openPurchase(item.buyOrderId);
             return;
           }
           setMounted(true);

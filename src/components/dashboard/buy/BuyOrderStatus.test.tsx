@@ -40,13 +40,23 @@ const order = (over: Partial<BuyOrder> = {}): BuyOrder => ({
 
 function show(
   reply: BuyOrder | (() => Response),
-  { orderId = ID, cancelled = false, embedded = false } = {}
+  {
+    orderId = ID,
+    cancelled = false,
+    inSheet = false,
+    onBuyAgain = undefined as (() => void) | undefined,
+  } = {}
 ) {
   const requests = backend("GET", `/buy/orders/${orderId}`, reply as never);
   const queryClient = createTestQueryClient();
   const invalidate = vi.spyOn(queryClient, "invalidateQueries");
   const view = renderScreen(
-    <BuyOrderStatus orderId={orderId} cancelled={cancelled} embedded={embedded} />,
+    <BuyOrderStatus
+      orderId={orderId}
+      cancelled={cancelled}
+      inSheet={inSheet}
+      onBuyAgain={onBuyAgain}
+    />,
     { queryClient }
   );
   const invalidated = () => invalidate.mock.calls.map(([filter]) => filter?.queryKey);
@@ -274,12 +284,26 @@ describe("BuyOrderStatus", () => {
     });
   });
 
-  describe("inside the dashboard", () => {
-    it("has a header that goes back to the wallet", async () => {
-      const { user } = show(order(), { embedded: true });
-      expect(await screen.findByRole("heading", { name: "Purchase" })).toBeTruthy();
-      await user.click(screen.getByRole("button", { name: /back/i }));
-      expect(router.push).toHaveBeenCalledExactlyOnceWith("/dashboard");
+  describe("in the purchase sheet", () => {
+    it("has no Go to wallet button: the member swipes the sheet away", async () => {
+      show(order(), { inSheet: true });
+      await heading("Waiting for PayHere");
+      expect(screen.queryByRole("button", { name: "Go to wallet" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /back/i })).toBeNull();
+    });
+
+    it("still asks a signed-out member to sign in", async () => {
+      signOut();
+      show(order(), { inSheet: true });
+      expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy();
+    });
+
+    it("buys again from the sheet", async () => {
+      const onBuyAgain = vi.fn();
+      const { user } = show(order({ status: "FAILED" }), { inSheet: true, onBuyAgain });
+      await user.click(await screen.findByRole("button", { name: "Buy again" }));
+      expect(onBuyAgain).toHaveBeenCalledOnce();
+      expect(router.push).not.toHaveBeenCalled();
     });
   });
 });

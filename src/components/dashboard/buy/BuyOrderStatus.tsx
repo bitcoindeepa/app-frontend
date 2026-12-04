@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { ResultShell } from "@/components/auth/StatusScreen";
-import { PushHeader } from "@/components/ui/back-button";
 import { Button } from "@/components/ui/button";
 import { KeyValueList } from "@/components/ui/section";
 import { ResultHero, Timeline, type TimelineState } from "@/components/dashboard/trade/parts";
@@ -121,12 +120,18 @@ function useSlow(active: boolean) {
 export function BuyOrderStatus({
   orderId,
   cancelled,
-  embedded = false,
+  inSheet = false,
+  onBuyAgain,
 }: {
   orderId: string;
   cancelled: boolean;
-  /** Inside the dashboard shell (a pushed page) instead of a full screen. */
-  embedded?: boolean;
+  /**
+   * Inside the dashboard's purchase sheet instead of a full screen: no
+   * "Go to wallet" (the member swipes the sheet away).
+   */
+  inSheet?: boolean;
+  /** "Buy again" (default: the Buy page). */
+  onBuyAgain?: () => void;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -252,11 +257,17 @@ export function BuyOrderStatus({
             Try again
           </Button>
         )}
-        <Button onClick={() => router.push(signedOut ? "/" : "/dashboard")}>
-          {signedOut ? "Sign in" : "Go to wallet"}
-        </Button>
+        {(signedOut || !inSheet) && (
+          <Button onClick={() => router.push(signedOut ? "/" : "/dashboard")}>
+            {signedOut ? "Sign in" : "Go to wallet"}
+          </Button>
+        )}
         {order && !state.spinner && !done && !order.held && order.status !== "CHARGEBACK" && (
-          <Button variant="text" size="text" onClick={() => router.push("/dashboard/buy")}>
+          <Button
+            variant="text"
+            size="text"
+            onClick={onBuyAgain ?? (() => router.push("/dashboard/buy"))}
+          >
             Buy again
           </Button>
         )}
@@ -264,13 +275,8 @@ export function BuyOrderStatus({
     </>
   );
 
-  if (embedded) {
-    return (
-      <div className="flex flex-1 flex-col gap-5">
-        <PushHeader title="Purchase" onBack={() => router.push("/dashboard")} />
-        {content}
-      </div>
-    );
+  if (inSheet) {
+    return <div className="flex h-full flex-col gap-5 px-4 pb-4">{content}</div>;
   }
 
   return <ResultShell>{content}</ResultShell>;

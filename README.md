@@ -165,7 +165,7 @@ src/
 - **Payments.** Plans and one-time buys redirect to PayHere and come back to `/payment/success` or
   `/payment/cancel`, where a one-time buy follows its order until the sats arrive. Until PayHere confirms it,
   the buy shows in Activity as "Confirming" (the backend's `PENDING_BUY` history items), and the purchase
-  replaces that row once it lands.
+  replaces that row once it lands. Inside the app a buy's status opens as a sheet over the current screen.
 - **PWA.** The service worker is built from `src/sw.template.js` into `public/sw.js` (don't edit that one). It
   caches only hashed static assets and icons, never HTML, API calls or user data.
 - **Mobile first.** A single `max-w-md` column with bottom navigation (Wallet, Activity, Plans, News), expanded

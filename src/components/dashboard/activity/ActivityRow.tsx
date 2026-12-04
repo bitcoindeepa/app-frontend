@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { cn } from "cn";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -68,6 +69,7 @@ export interface ActivityRowProps {
 }
 
 export function ActivityRow({ item, visible }: ActivityRowProps) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   // The sheet mounts on first open only, not once per row in a long list
   const [mounted, setMounted] = useState(false);
@@ -94,9 +96,13 @@ export function ActivityRow({ item, visible }: ActivityRowProps) {
     <>
       <button
         type="button"
-        aria-haspopup="dialog"
+        aria-haspopup={item.href ? undefined : "dialog"}
         onClick={() => {
           haptic.select();
+          if (item.href) {
+            router.push(item.href);
+            return;
+          }
           setMounted(true);
           setOpen(true);
         }}

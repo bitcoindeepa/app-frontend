@@ -5,6 +5,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { useSession } from "@/hooks/useSession";
 import fetchy, { FetchyError } from "@/lib/fetchy";
 import type { SellOrder } from "@/hooks/query/useSell";
+import type { BuyOrder } from "@/hooks/query/useBuy";
 
 export interface DcaTransaction {
   id: string;
@@ -37,12 +38,16 @@ interface RawTransaction {
 }
 
 /**
- * One row of /transaction/list: a purchase (the transaction row, `type: "BUY"`)
- * or a sale (`type: "SELL"`, the order as the sell endpoints show it). Older
+ * One row of /transaction/list: a purchase (the transaction row, `type: "BUY"`),
+ * a sale (`type: "SELL"`, the order as the sell endpoints show it) or a
+ * one-time checkout PayHere hasn't confirmed yet (`type: "PENDING_BUY"`, the
+ * order as /buy/orders shows it; only with `include_pending=true`). Older
  * backends send purchases only, without `type`.
  */
 type RawHistoryItem =
-  (RawTransaction & { type?: "BUY" }) | { type: "SELL"; created_at: string; sell_order: SellOrder };
+  | (RawTransaction & { type?: "BUY" })
+  | { type: "SELL"; created_at: string; sell_order: SellOrder }
+  | { type: "PENDING_BUY"; created_at: string; buy_order: BuyOrder };
 
 interface PaginatedTransactions {
   transactions: RawHistoryItem[];
@@ -76,13 +81,31 @@ function normalize(tx: RawTransaction): DcaTransaction {
 // cancelled, failed, chargeback) and sales, paginated newest page first via
 // `has_more` (a page is cut across both). Purchases come back sorted
 // oldest-first with numeric fields normalized; sales newest-first.
-type TransactionPage = { transactions: DcaTransaction[]; sales: SellOrder[]; hasMore: boolean };
-type TransactionHistory = { transactions: DcaTransaction[]; sales: SellOrder[] };
+// One-time buys PayHere hasn't confirmed yet come apart in `pendingBuys`
+// (never in `transactions`: nothing was bought yet).
+type TransactionPage = {
+  transactions: DcaTransaction[];
+  sales: SellOrder[];
+  pendingBuys: BuyOrder[];
+  hasMore: boolean;
+};
+type TransactionHistory = {
+  transactions: DcaTransaction[];
+  sales: SellOrder[];
+  pendingBuys: BuyOrder[];
+};
+
+const time = (iso: string) => new Date(iso).getTime();
 
 const NO_TRANSACTIONS: DcaTransaction[] = [];
 const NO_SALES: SellOrder[] = [];
+const NO_PENDING_BUYS: BuyOrder[] = [];
 
-const time = (iso: string) => new Date(iso).getTime();
+/** While a checkout waits for PayHere, reload the history this often so the purchase replaces it. */
+export const PENDING_BUY_POLL_MS = 10_000;
+
+/** Still payable: the backend drops it then too, but a cached page can outlive it. */
+const stillPending = (order: BuyOrder) => Date.now() < time(order.expires_at);
 
 // Flattened and sorted (kept stable between renders by `select`).
 const flattenTransactions = (data: InfiniteData<TransactionPage>): TransactionHistory => ({
@@ -92,6 +115,7 @@ const flattenTransactions = (data: InfiniteData<TransactionPage>): TransactionHi
   sales: data.pages
     .flatMap((page) => page.sales)
     .sort((a, b) => time(b.createdAt) - time(a.createdAt)),
+  pendingBuys: data.pages.flatMap((page) => page.pendingBuys ?? []).filter(stillPending),
 });
 
 export const transactionsOptions = (userId: string) =>
@@ -101,11 +125,11 @@ export const transactionsOptions = (userId: string) =>
       let data: RawTransaction[] | PaginatedTransactions;
       try {
         data = await fetchy.get<RawTransaction[] | PaginatedTransactions>(
-          `/transaction/list?page=${pageParam}&limit=${PAGE_SIZE}`
+          `/transaction/list?page=${pageParam}&limit=${PAGE_SIZE}&include_pending=true`
         );
       } catch (error) {
         if (error instanceof FetchyError && error.status === 404) {
-          return { transactions: [], sales: [], hasMore: false };
+          return { transactions: [], sales: [], pendingBuys: [], hasMore: false };
         }
         throw error;
       }
@@ -115,20 +139,28 @@ export const transactionsOptions = (userId: string) =>
 
       const transactions: DcaTransaction[] = [];
       const sales: SellOrder[] = [];
+      const pendingBuys: BuyOrder[] = [];
       for (const item of raw) {
         if (item.type === "SELL") sales.push(item.sell_order);
+        else if (item.type === "PENDING_BUY") pendingBuys.push(item.buy_order);
         else transactions.push(normalize(item));
       }
 
       return {
         transactions,
         sales,
+        pendingBuys,
         hasMore: nested?.has_more ?? raw.length === PAGE_SIZE,
       };
     },
     initialPageParam: 1,
     getNextPageParam: (lastPage, allPages) => (lastPage.hasMore ? allPages.length + 1 : undefined),
     staleTime: 1000 * 60 * 5,
+    // A checkout waiting for PayHere: follow it until its purchase (or expiry) replaces it
+    refetchInterval: (query) =>
+      query.state.data?.pages.some((page) => (page.pendingBuys ?? []).some(stillPending))
+        ? PENDING_BUY_POLL_MS
+        : false,
     select: flattenTransactions,
   });
 
@@ -142,5 +174,6 @@ export function useTransactionHistory({ enabled = true }: { enabled?: boolean } 
     ...query,
     transactions: query.data?.transactions ?? NO_TRANSACTIONS,
     sales: query.data?.sales ?? NO_SALES,
+    pendingBuys: query.data?.pendingBuys ?? NO_PENDING_BUYS,
   };
 }

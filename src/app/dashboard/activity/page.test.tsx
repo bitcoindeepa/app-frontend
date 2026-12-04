@@ -11,7 +11,8 @@ import type { BotTransaction } from "@/lib/types";
 import ActivityPage from "@/app/dashboard/activity/page";
 
 vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 startBackend();
 
@@ -30,6 +31,26 @@ const purchase = (over: Record<string, unknown> = {}) => ({
   status: "SUCCESS",
   settled: true,
   ...over,
+});
+
+/** A PENDING_BUY row: a 10,000.00 one-time checkout PayHere hasn't confirmed yet */
+const pendingBuy = (over: Record<string, unknown> = {}) => ({
+  type: "PENDING_BUY",
+  created_at: new Date(Date.now() - 60_000).toISOString(),
+  buy_order: {
+    order_id: "0b9f3c1e-2a4d-4e8f-9c1a-5d6e7f8a9b0c",
+    amount_lkr: 10000,
+    currency: "LKR",
+    created_at: new Date(Date.now() - 60_000).toISOString(),
+    status: "AWAITING_PAYMENT",
+    payhere_pay_id: null,
+    satoshis: null,
+    settled: false,
+    held: false,
+    refunded: false,
+    expires_at: new Date(Date.now() + 29 * 60_000).toISOString(),
+    ...over,
+  },
 });
 
 const transfer = (over: Partial<BotTransaction> = {}): BotTransaction => ({
@@ -353,6 +374,59 @@ describe("the Activity page", () => {
         await screen.findByText("Couldn't load activity", {}, { timeout: 12_000 })
       ).toBeTruthy();
       expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    });
+  });
+
+  describe("buys PayHere hasn't confirmed yet", () => {
+    it("shows the checkout as Confirming and opens its status page", async () => {
+      const { lists } = history({ list: [pendingBuy()] });
+      const { user } = renderScreen(<ActivityPage />);
+
+      const row = await screen.findByRole("button", { name: /^Bitcoin Purchase/ });
+      expect(row.textContent).toContain("Confirming");
+      expect(row.textContent).toContain("10,000.00");
+      expect(row.textContent).not.toContain("0 sats");
+      expect(new URLSearchParams(lists[0].query).get("include_pending")).toBe("true");
+
+      await user.click(row);
+      expect(router.push).toHaveBeenCalledWith(
+        "/dashboard/buy?buy_order=0b9f3c1e-2a4d-4e8f-9c1a-5d6e7f8a9b0c"
+      );
+    });
+
+    it("leaves out a checkout that has expired", async () => {
+      history({
+        list: [pendingBuy({ expires_at: new Date(Date.now() - 1000).toISOString() }), purchase()],
+      });
+      renderScreen(<ActivityPage />);
+      await screen.findByRole("button", { name: /^Membership Reward/ });
+      expect(screen.queryByRole("button", { name: /^Bitcoin Purchase/ })).toBeNull();
+    });
+
+    it("reloads until the purchase replaces it", { timeout: 20_000 }, async () => {
+      let confirmed = false;
+      const lists = backend("GET", "/transaction/list", () =>
+        Response.json({
+          transactions: confirmed
+            ? [purchase({ kind: "ONE_TIME", satoshis_purchased: "33000", gross_amount: "10000" })]
+            : [pendingBuy()],
+          has_more: false,
+        })
+      );
+      backend("GET", "/transaction/bot-history", botPage([]));
+      renderScreen(<ActivityPage />);
+      const row = await screen.findByRole("button", { name: /^Bitcoin Purchase/ });
+      expect(row.textContent).toContain("Confirming");
+
+      confirmed = true;
+      await waitFor(
+        () =>
+          expect(screen.getByRole("button", { name: /^Bitcoin Purchase/ }).textContent).toContain(
+            "+33,000 sats"
+          ),
+        { timeout: 15_000 }
+      );
+      expect(lists.length).toBeGreaterThanOrEqual(2);
     });
   });
 

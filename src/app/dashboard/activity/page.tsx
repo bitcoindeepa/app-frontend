@@ -17,6 +17,7 @@ import {
   getActivityCategory,
   mapBotTransactionToActivityItem,
   mapDcaTransactionToActivityItem,
+  mapPendingBuyToActivityItem,
   mapSellOrderToActivityItem,
   cleanBotMemo,
   type ActivityCategory,
@@ -56,6 +57,8 @@ export default function ActivityPage() {
         .map((tx) => [tx.sale_order_id!, cleanBotMemo(tx.memo)!])
     );
     return [
+      // Checkouts PayHere hasn't confirmed yet; the purchase replaces each one
+      ...dca.pendingBuys.map(mapPendingBuyToActivityItem),
       ...dca.transactions.map(mapDcaTransactionToActivityItem),
       ...dca.sales.map((order) => mapSellOrderToActivityItem(order, saleMemos.get(order.id))),
       // A purchase's sats arrive as a bot transfer, and a sale's leave as a
@@ -64,7 +67,7 @@ export default function ActivityPage() {
         .filter((tx) => !tx.purchase_settlement && !tx.sale_payment)
         .map(mapBotTransactionToActivityItem),
     ];
-  }, [dca.transactions, dca.sales, botHistory.transactions]);
+  }, [dca.pendingBuys, dca.transactions, dca.sales, botHistory.transactions]);
 
   const dcaLoading = showDca && dca.isLoading;
   const botLoading = showBotHistory && botHistory.isLoading;

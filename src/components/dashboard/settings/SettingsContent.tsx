@@ -26,7 +26,7 @@ import { PayoutAccountSection } from "./PayoutAccountSection";
 import { PersonalDetailsSection } from "./PersonalDetailsSection";
 import { PasskeySection } from "./PasskeySection";
 import { CeyPassRow } from "./CeyPassRow";
-import { CEYPASS_LOGIN_ENABLED } from "@/lib/constants";
+import { useCeyPassEnabled } from "@/hooks/query/useCeyPass";
 
 type KycStatus = NonNullable<User["kycStatus"]>;
 
@@ -170,6 +170,8 @@ export function SettingsContent({
 }) {
   const router = useRouter();
   const { kind } = usePlatform();
+  // Connecting needs a web session (the backend refuses a Mini App one)
+  const ceyPassEnabled = useCeyPassEnabled(kind === "web");
   // Install shows only in a browser that can install (not Telegram, not once installed).
   const installKind = useInstallKind();
   const canInstall = kind === "web" && installKind !== null;
@@ -213,8 +215,7 @@ export function SettingsContent({
         <List>
           <IdentityRow onVerify={() => go("/verification")} />
           <UsernameRow />
-          {/* Connecting needs a web session (the backend refuses a Mini App one) */}
-          {kind === "web" && CEYPASS_LOGIN_ENABLED && <CeyPassRow />}
+          {ceyPassEnabled && <CeyPassRow />}
           <ListRow
             icon={<Icon name="eye" className="text-ink2" />}
             title="Hide balances"

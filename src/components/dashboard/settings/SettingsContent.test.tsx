@@ -31,11 +31,6 @@ vi.mock("@/components/dashboard/settings/PersonalDetailsSection", () => ({
 vi.mock("@/components/dashboard/settings/CeyPassRow", () => ({
   CeyPassRow: () => <p>CeyPass row</p>,
 }));
-// NEXT_PUBLIC_CEYPASS_LOGIN
-vi.mock("@/lib/constants", async (original) => ({
-  ...(await original<typeof import("@/lib/constants")>()),
-  CEYPASS_LOGIN_ENABLED: true,
-}));
 
 startBackend();
 
@@ -43,6 +38,7 @@ startBackend();
 async function open({ profile = userMe(), kyc = "APPROVED", onNavigate = vi.fn() } = {}) {
   const me = backend("GET", "/user/me", profile);
   backend("GET", "/user/kyc/status", { status: kyc });
+  backend("GET", "/auth/ceypass", { enabled: true });
   backend("GET", "/subscription/current", failWith(404, "No subscription"));
   const view = renderScreen(<SettingsContent onNavigate={onNavigate} />);
   await waitFor(() => expect(me.length).toBeGreaterThan(0));
@@ -71,7 +67,7 @@ afterEach(() => {
 describe("SettingsContent", () => {
   it("offers to connect CeyPass on the web", async () => {
     await open();
-    expect(screen.getByText("CeyPass row")).toBeTruthy();
+    expect(await screen.findByText("CeyPass row")).toBeTruthy();
   });
 
   describe("the profile", () => {

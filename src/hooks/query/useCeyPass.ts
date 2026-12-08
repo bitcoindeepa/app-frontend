@@ -1,8 +1,30 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import fetchy from "@/lib/fetchy";
 import { queryKeys } from "@/lib/query-keys";
+
+/**
+ * Whether the backend has "Sign in with CeyPass" on (its CEYPASS_CLIENT_ID is
+ * set): `GET /auth/ceypass` → `{ enabled }`. Public, so it works signed out.
+ */
+export const ceyPassStatusOptions = () =>
+  queryOptions({
+    queryKey: queryKeys.ceyPassStatus,
+    queryFn: () => fetchy.get<{ enabled: boolean }>("/auth/ceypass"),
+    staleTime: 1000 * 60 * 5,
+    retry: false,
+  });
+
+/**
+ * True only once the backend says CeyPass is on. While it's loading, and when
+ * it fails (or a backend without the route answers 404), the CeyPass buttons
+ * stay hidden: a button that only answers "not available" is worse than none.
+ */
+export function useCeyPassEnabled(enabled = true) {
+  const { data } = useQuery({ ...ceyPassStatusOptions(), enabled });
+  return enabled && data?.enabled === true;
+}
 
 /**
  * Connect CeyPass to the signed-in member (Settings, web only). The backend

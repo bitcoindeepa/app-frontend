@@ -25,6 +25,8 @@ import { InstallButton, useInstallKind } from "@/pwa";
 import { PayoutAccountSection } from "./PayoutAccountSection";
 import { PersonalDetailsSection } from "./PersonalDetailsSection";
 import { PasskeySection } from "./PasskeySection";
+import { CeyPassRow } from "./CeyPassRow";
+import { CEYPASS_LOGIN_ENABLED } from "@/lib/constants";
 
 type KycStatus = NonNullable<User["kycStatus"]>;
 
@@ -211,6 +213,8 @@ export function SettingsContent({
         <List>
           <IdentityRow onVerify={() => go("/verification")} />
           <UsernameRow />
+          {/* Connecting needs a web session (the backend refuses a Mini App one) */}
+          {kind === "web" && CEYPASS_LOGIN_ENABLED && <CeyPassRow />}
           <ListRow
             icon={<Icon name="eye" className="text-ink2" />}
             title="Hide balances"

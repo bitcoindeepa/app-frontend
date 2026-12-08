@@ -28,6 +28,14 @@ vi.mock("@/components/dashboard/settings/PayoutAccountSection", () => ({
 vi.mock("@/components/dashboard/settings/PersonalDetailsSection", () => ({
   PersonalDetailsSection: () => null,
 }));
+vi.mock("@/components/dashboard/settings/CeyPassRow", () => ({
+  CeyPassRow: () => <p>CeyPass row</p>,
+}));
+// NEXT_PUBLIC_CEYPASS_LOGIN
+vi.mock("@/lib/constants", async (original) => ({
+  ...(await original<typeof import("@/lib/constants")>()),
+  CEYPASS_LOGIN_ENABLED: true,
+}));
 
 startBackend();
 
@@ -61,6 +69,11 @@ afterEach(() => {
 });
 
 describe("SettingsContent", () => {
+  it("offers to connect CeyPass on the web", async () => {
+    await open();
+    expect(screen.getByText("CeyPass row")).toBeTruthy();
+  });
+
   describe("the profile", () => {
     it("shows the member's name, our @username and that they are verified", async () => {
       await open();
@@ -196,6 +209,8 @@ describe("SettingsContent", () => {
 
       expect(screen.queryByRole("button", { name: "Log out" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Install the app" })).toBeNull();
+      // Connecting CeyPass needs a web session
+      expect(screen.queryByText("CeyPass row")).toBeNull();
 
       await user.click(screen.getByRole("button", { name: /Log out of all devices/ }));
       await waitFor(() => expect(everywhere).toHaveLength(1));

@@ -263,6 +263,48 @@ export function webLoginUrl(returnTo?: string, referralCode?: string): string {
   return `${API_BASE_URL}/auth/telegram/start${query ? `?${query}` : ""}`;
 }
 
+/**
+ * Start "Sign in with CeyPass": a full-page redirect to CeyPass and back,
+ * like the Telegram login (the page it returns to doesn't ask for the passkey).
+ */
+export function startCeyPassLogin(returnTo?: string): void {
+  markLoginStarted();
+  window.location.assign(ceyPassUrl({ returnTo }));
+}
+
+/** Where a CeyPass sign-in starts (connecting goes through useConnectCeyPass) */
+export function ceyPassUrl({ returnTo }: { returnTo?: string }): string {
+  const params = new URLSearchParams();
+  if (returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")) {
+    params.set("return_to", returnTo);
+  }
+  const query = params.toString();
+  return `${API_BASE_URL}/auth/ceypass/start${query ? `?${query}` : ""}`;
+}
+
+/** The backend's ?ceypass_error= codes after connecting CeyPass, as user-facing text */
+export function ceyPassConnectMessage(code: string): string {
+  switch (code) {
+    case "ceypass_in_use":
+      return "That CeyPass account is already used by another Bitcoin Deepa account.";
+    case "ceypass_other_account":
+      return "Your account is already connected to a different CeyPass account.";
+    case "not_configured":
+      return "CeyPass isn't available right now.";
+    case "rate_limited":
+      return "Too many attempts. Please wait a minute and try again.";
+    case "passkey_required":
+      return "Unlock the app with your passkey, then try again.";
+    case "ceypass_only_sign_in":
+      return "CeyPass is how you sign in to this account, so it can't be disconnected.";
+    case "attempt_expired":
+    case "bad_state":
+      return "That link expired. Please try again.";
+    default:
+      return "Couldn't connect CeyPass. Please try again.";
+  }
+}
+
 /** The backend's ?login_error= codes, as user-facing text */
 export function loginErrorMessage(code: string | null): string | null {
   if (!code) return null;
@@ -274,12 +316,16 @@ export function loginErrorMessage(code: string | null): string | null {
       return "That login link expired. Please try again.";
     case "missing_telegram_id":
       return "Telegram didn't share your account ID. Please try again.";
+    case "missing_link_id":
+      return "CeyPass didn't share your account. Please try again.";
     case "not_configured":
-      return "Telegram login isn't available right now.";
+      return "That sign-in isn't available right now.";
     case "rate_limited":
       return "Too many attempts. Please wait a minute and try again.";
+    case "signed_out":
+      return "Your session ended. Sign in, then connect CeyPass from Settings.";
     default:
-      return "Couldn't sign you in with Telegram. Please try again.";
+      return "Couldn't sign you in. Please try again.";
   }
 }
 

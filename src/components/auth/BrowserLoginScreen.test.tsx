@@ -25,18 +25,6 @@ vi.mock("@/components/auth/LandingShell", () => ({
   LogoStage: () => null,
 }));
 
-// NEXT_PUBLIC_CEYPASS_LOGIN, switched per test
-const flags = vi.hoisted(() => ({ ceypass: true }));
-vi.mock("@/lib/constants", async (original) => {
-  const actual = await original<typeof import("@/lib/constants")>();
-  return {
-    ...actual,
-    get CEYPASS_LOGIN_ENABLED() {
-      return flags.ceypass;
-    },
-  };
-});
-
 startBackend();
 
 const supportsPasskeys = vi.mocked(browserSupportsWebAuthn);
@@ -60,7 +48,8 @@ function notAllowed() {
 }
 
 beforeEach(() => {
-  flags.ceypass = true;
+  // Whether the backend has Sign in with CeyPass on
+  backend("GET", "/auth/ceypass", { enabled: true });
   setPlatform(webPlatform());
   signOut();
   sessionStorage.clear();
@@ -90,16 +79,24 @@ describe("BrowserLoginScreen", () => {
   describe("Sign in with CeyPass", () => {
     it("leaves for the backend's CeyPass login, marked as a login", async () => {
       const { user } = open();
-      await user.click(screen.getByRole("button", { name: "Sign in with CeyPass" }));
+      await user.click(await screen.findByRole("button", { name: "Sign in with CeyPass" }));
       expect(assign).toHaveBeenCalledExactlyOnceWith(
         "https://api.test/auth/ceypass/start?return_to=%2Fdashboard%3Ftab%3Dwallet"
       );
       expect(sessionStorage.getItem("bitcoin-deepa-login-started")).not.toBeNull();
     });
 
-    it("is hidden until it's switched on", () => {
-      flags.ceypass = false;
+    it("is hidden while the backend has it off", async () => {
+      const status = backend("GET", "/auth/ceypass", { enabled: false });
       open();
+      await waitFor(() => expect(status).toHaveLength(1));
+      expect(screen.queryByRole("button", { name: "Sign in with CeyPass" })).toBeNull();
+    });
+
+    it("is hidden when the backend can't say (an older one answers 404)", async () => {
+      const status = backend("GET", "/auth/ceypass", failWith(404, "Not Found"));
+      open();
+      await waitFor(() => expect(status).toHaveLength(1));
       expect(screen.queryByRole("button", { name: "Sign in with CeyPass" })).toBeNull();
     });
 

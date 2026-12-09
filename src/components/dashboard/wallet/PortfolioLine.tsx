@@ -11,34 +11,28 @@ import {
   LineController,
   LineElement,
   PointElement,
-  Tooltip,
   type ChartData,
   type ChartOptions,
+  type Plugin,
 } from "chart.js";
 
-Chart.register(
-  LineController,
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  Tooltip,
-  Filler
-);
+Chart.register(LineController, CategoryScale, LinearScale, PointElement, LineElement, Filler);
 
 interface PortfolioLineProps {
   data: ChartData<"line">;
   options: ChartOptions<"line">;
+  /** Inline plugins, read once when the chart is created. */
+  plugins?: Plugin<"line">[];
 }
 
 /** A chart.js line chart on a canvas: created on mount, updated in place, destroyed on unmount. */
-export default function PortfolioLine({ data, options }: PortfolioLineProps) {
+export default function PortfolioLine({ data, options, plugins }: PortfolioLineProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chartRef = useRef<Chart<"line"> | null>(null);
 
   useEffect(() => {
     if (!canvasRef.current) return;
-    const chart = new Chart(canvasRef.current, { type: "line", data, options });
+    const chart = new Chart(canvasRef.current, { type: "line", data, options, plugins });
     chartRef.current = chart;
     return () => {
       chart.destroy();

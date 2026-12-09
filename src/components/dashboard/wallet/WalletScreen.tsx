@@ -92,7 +92,11 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
         isLoading={isLoading}
       />
 
-      <PortfolioChart transactions={transactions ?? []} currentBtcPrice={currentBtcPrice} />
+      <PortfolioChart
+        transactions={transactions ?? []}
+        currentBtcPrice={currentBtcPrice}
+        visible={visible}
+      />
     </div>
   );
 }

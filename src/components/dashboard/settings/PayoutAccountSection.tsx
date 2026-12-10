@@ -5,11 +5,16 @@ import { Badge } from "@/components/ui/badge";
 import { Bone } from "@/components/ui/bone";
 import { List, ListRow, Section } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
-import { AddBankAccountSheet } from "@/components/dashboard/profile/AddBankAccountSheet";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  AddBankAccountSheet,
+  useBankReturnToast,
+} from "@/components/dashboard/profile/AddBankAccountSheet";
 import { BANK_STATUS_BADGE } from "@/components/dashboard/profile/bank-status";
 import { useBankAccounts, useRemoveBankAccount } from "@/hooks/query/useBankAccounts";
 import { useKycStatus } from "@/hooks/query/useKyc";
 import { FetchyError } from "@/lib/fetchy";
+import { queryKeys } from "@/lib/query-keys";
 import { haptic, usePlatform } from "@/platform";
 import { Icon } from "./icons";
 
@@ -27,6 +32,11 @@ export function PayoutAccountSection() {
   const { data: kyc, isLoading: kycLoading } = useKycStatus();
   const { current, isLoading } = useBankAccounts();
   const remove = useRemoveBankAccount();
+  const queryClient = useQueryClient();
+  // Back from adding it on CeyPass
+  useBankReturnToast(
+    () => void queryClient.invalidateQueries({ queryKey: queryKeys.bankAccounts })
+  );
 
   const kycApproved = kyc?.status === "APPROVED";
 
@@ -41,7 +51,9 @@ export function PayoutAccountSection() {
     haptic.impact("light");
     const confirmed = await platform.confirm({
       title: "Remove bank account?",
-      message: `${current.bankName} ${current.accountNumber} won't get payouts any more. To sell again, you'll add an account and wait for it to be verified.`,
+      message: current.onCeyPass
+        ? `${current.bankName} ${current.accountNumber} won't get payouts here any more. It stays on your Ceylon Cash account, so you can use it again later.`
+        : `${current.bankName} ${current.accountNumber} won't get payouts any more. To sell again, you'll add an account and wait for it to be verified.`,
       confirmText: "Remove",
       cancelText: "Keep it",
       destructive: true,
@@ -129,7 +141,11 @@ export function PayoutAccountSection() {
             )
           }
         />
-        {current.status === "REJECTED" && addRow("Add another account", "Upload a new statement")}
+        {current.status === "REJECTED" &&
+          addRow(
+            "Add another account",
+            current.onCeyPass ? "Try another account" : "Upload a new statement"
+          )}
       </>
     );
     note =

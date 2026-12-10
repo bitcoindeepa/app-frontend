@@ -11,15 +11,25 @@ import { useSheets } from "@/components/dashboard/sheets";
 import { useBankAccounts } from "@/hooks/query/useBankAccounts";
 import { useUser } from "@/hooks/useUser";
 import { useUserMe } from "@/hooks/query/useUserMe";
+import { useCeyPassEnabled, useConnectCeyPass } from "@/hooks/query/useCeyPass";
+import { useToast } from "@/components/ui/toast";
+import { ceyPassConnectMessage } from "@/lib/auth";
+import { FetchyError } from "@/lib/fetchy";
 import { UsernameSheet } from "@/components/dashboard/settings/UsernameSheet";
 import { haptic } from "@/platform";
 
-const TITLES = [
-  "Four steps to get set up",
-  "Nice start, 3 to go",
-  "Halfway there, 2 to go",
-  "Almost there, 1 to go",
-];
+const COUNTS = ["", "One", "Two", "Three", "Four", "Five", "Six"];
+
+function title(done: number, total: number): string {
+  const left = total - done;
+  if (done === 0) return `${COUNTS[total]} steps to get set up`;
+  if (left === 1) return "Almost there, 1 to go";
+  if (done * 2 >= total) return `Halfway there, ${left} to go`;
+  return `Nice start, ${left} to go`;
+}
+
+/** CeyPass sends them back here, where CeyPassRow shows how it went */
+const CEYPASS_RETURN_TO = "/dashboard/profile";
 
 /** Onboarding checklist on the wallet; hidden once every step is done. */
 export function GetStartedCard({ hasSats }: { hasSats: boolean }) {
@@ -29,11 +39,42 @@ export function GetStartedCard({ hasSats }: { hasSats: boolean }) {
   const { current: bankAccount, isLoading: bankLoading } = useBankAccounts();
   const { data: me, isLoading: meLoading } = useUserMe();
   const [claiming, setClaiming] = useState(false);
+  const ceyPassEnabled = useCeyPassEnabled();
+  const connectCeyPass = useConnectCeyPass();
+  const toast = useToast();
 
   // Don't flash the card for members who are already set up.
   if (kycStatus === undefined || bankLoading || meLoading) return null;
 
   const steps = [
+    // Only while CeyPass is on here: the Ceylon Cash account, opened on CeyPass's own pages
+    ...(ceyPassEnabled
+      ? [
+          {
+            label: "Connect CeyPass",
+            sub: "Your Ceylon Cash account, used across its apps",
+            img: "/emoji/animated/id-card.webp",
+            done: !!me?.ceypass_link_id,
+            go: () => {
+              if (connectCeyPass.isPending || connectCeyPass.isSuccess) return;
+              connectCeyPass.mutate(CEYPASS_RETURN_TO, {
+                onError: (e) => {
+                  // A locked web app shows the passkey lock; they tap again once unlocked
+                  if (e instanceof FetchyError && e.code === "passkey_required") return;
+                  haptic.notify("error");
+                  toast({
+                    type: "error",
+                    title: "Couldn't connect CeyPass",
+                    description: ceyPassConnectMessage(
+                      e instanceof FetchyError ? (e.code ?? "") : ""
+                    ),
+                  });
+                },
+              });
+            },
+          },
+        ]
+      : []),
     {
       label: "Verify your identity",
       sub: "Needed once before you buy or sell",
@@ -72,7 +113,9 @@ export function GetStartedCard({ hasSats }: { hasSats: boolean }) {
       <Card className="overflow-hidden">
         <div className="flex flex-col gap-2.5 px-4 pt-3.5 pb-3">
           <div className="flex items-baseline justify-between gap-3">
-            <span className="text-[16px] leading-[18px] font-semibold">{TITLES[doneCount]}</span>
+            <span className="text-[16px] leading-[18px] font-semibold">
+              {title(doneCount, steps.length)}
+            </span>
             <span className="text-ink3 shrink-0 text-[13px] leading-4">
               {doneCount} of {steps.length} done
             </span>

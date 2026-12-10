@@ -27,11 +27,13 @@ export function useCeyPassEnabled(enabled = true) {
 }
 
 /**
- * Connect CeyPass to the signed-in member (Settings, web only). The backend
- * checks the session is unlocked (a 403 passkey_required locks the app, so
- * they unlock and tap again) and answers with CeyPass's consent page, which
- * sends them back to `returnTo` with ?ceypass=connected or
- * ?ceypass_error=<code> (ceyPassConnectMessage). The session stays as it is.
+ * Connect CeyPass to the signed-in member (Settings, and the wallet's Get
+ * started card). On the web the backend checks the session is unlocked (a 403
+ * passkey_required locks the app, so they unlock and tap again) and answers
+ * with CeyPass's consent page. In the Mini App it answers a one-time link to
+ * its own page, opened in this webview, which goes on to CeyPass. Either way
+ * CeyPass sends them back to `returnTo` with ?ceypass=connected or
+ * ?ceypass_error=<code> (ceyPassConnectMessage); the session stays as it is.
  */
 export const useConnectCeyPass = () =>
   useMutation({

@@ -78,6 +78,7 @@ function member({
   username = "nimal" as string | null,
   plan = false,
   charges = [] as unknown[],
+  ceypassLinkId = null as string | null,
 } = {}) {
   backend(
     "GET",
@@ -87,7 +88,7 @@ function member({
   backend("GET", "/transaction/list", { transactions: charges, has_more: false });
   backend("GET", "/user/kyc/status", { status: kyc });
   backend("GET", "/bank-accounts", accounts);
-  backend("GET", "/user/me", userMe({ username }));
+  backend("GET", "/user/me", userMe({ username, ceypass_link_id: ceypassLinkId }));
   backend("GET", "/user/username/availability", { available: true, reason: null });
   backend("GET", "/subscription/current", () =>
     plan
@@ -117,13 +118,14 @@ async function open() {
 
 const balance = () => screen.getByRole("button", { name: /^Balance/ });
 const hero = () => balance().parentElement as HTMLElement;
+let assign: ReturnType<typeof stubLocation>["assign"];
 const step = (name: string) =>
   screen.getByRole("button", { name: new RegExp(`^${name}`) }) as HTMLButtonElement;
 
 beforeEach(async () => {
   signOut();
   setPlatform(webPlatform());
-  stubLocation("/dashboard");
+  assign = stubLocation("/dashboard").assign;
   localStorage.clear();
   router.push.mockReset();
   Object.values(sheets).forEach((spy) => spy.mockReset());
@@ -309,6 +311,41 @@ describe("the wallet", () => {
       await open();
       expect(await screen.findByText("Almost there, 1 to go")).toBeTruthy();
       expect(step("Add a bank account").disabled).toBe(true);
+    });
+  });
+
+  describe("connecting CeyPass", () => {
+    it("asks a member who isn't connected, and goes to CeyPass", async () => {
+      backend("GET", "/auth/ceypass", { enabled: true });
+      member();
+      const seen = backend("POST", "/auth/ceypass/connect", { url: "https://pass.test/go" });
+      const { user } = await open();
+
+      expect(await screen.findByText("Almost there, 1 to go")).toBeTruthy();
+      expect(screen.getByText("4 of 5 done")).toBeTruthy();
+      await user.click(step("Connect CeyPass"));
+      await waitFor(() => expect(assign).toHaveBeenCalledWith("https://pass.test/go"));
+      expect(seen[0].body).toEqual({ return_to: "/dashboard/profile" });
+    });
+
+    it("ticks it off once connected, and leaves it out while CeyPass is off", async () => {
+      backend("GET", "/auth/ceypass", { enabled: true });
+      member({ username: null, ceypassLinkId: "lnk_1" });
+      await open();
+      expect(await screen.findByText("Almost there, 1 to go")).toBeTruthy();
+      expect(step("Connect CeyPass").disabled).toBe(true);
+    });
+
+    it("says why it couldn't connect", async () => {
+      backend("GET", "/auth/ceypass", { enabled: true });
+      member();
+      backend("POST", "/auth/ceypass/connect", () =>
+        Response.json({ code: "rate_limited", message: "Too many" }, { status: 429 })
+      );
+      const { user } = await open();
+      await user.click(await screen.findByRole("button", { name: /^Connect CeyPass/ }));
+      expect(await screen.findByText("Couldn't connect CeyPass")).toBeTruthy();
+      expect(assign).not.toHaveBeenCalled();
     });
   });
 

@@ -314,7 +314,7 @@ describe("the wallet", () => {
     });
   });
 
-  describe("connecting CeyPass", () => {
+  describe("confirming the email (CeyPass)", () => {
     it("asks a member who isn't connected, and goes to CeyPass", async () => {
       backend("GET", "/auth/ceypass", { enabled: true });
       member();
@@ -323,7 +323,7 @@ describe("the wallet", () => {
 
       expect(await screen.findByText("Almost there, 1 to go")).toBeTruthy();
       expect(screen.getByText("4 of 5 done")).toBeTruthy();
-      await user.click(step("Connect CeyPass"));
+      await user.click(step("Confirm your email"));
       await waitFor(() => expect(assign).toHaveBeenCalledWith("https://pass.test/go"));
       expect(seen[0].body).toEqual({ return_to: "/dashboard/profile" });
     });
@@ -333,7 +333,7 @@ describe("the wallet", () => {
       member({ username: null, ceypassLinkId: "lnk_1" });
       await open();
       expect(await screen.findByText("Almost there, 1 to go")).toBeTruthy();
-      expect(step("Connect CeyPass").disabled).toBe(true);
+      expect(step("Confirm your email").disabled).toBe(true);
     });
 
     it("says why it couldn't connect", async () => {
@@ -343,8 +343,8 @@ describe("the wallet", () => {
         Response.json({ code: "rate_limited", message: "Too many" }, { status: 429 })
       );
       const { user } = await open();
-      await user.click(await screen.findByRole("button", { name: /^Connect CeyPass/ }));
-      expect(await screen.findByText("Couldn't connect CeyPass")).toBeTruthy();
+      await user.click(await screen.findByRole("button", { name: /^Confirm your email/ }));
+      expect(await screen.findByText("Couldn't confirm your email")).toBeTruthy();
       expect(assign).not.toHaveBeenCalled();
     });
   });

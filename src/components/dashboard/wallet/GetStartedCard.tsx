@@ -47,12 +47,13 @@ export function GetStartedCard({ hasSats }: { hasSats: boolean }) {
   if (kycStatus === undefined || bankLoading || meLoading) return null;
 
   const steps = [
-    // Only while CeyPass is on here: the Ceylon Cash account, opened on CeyPass's own pages
+    // Only while CeyPass is on here: connects the Ceylon Cash account (CeyPass's
+    // own pages ask for the email), which identity verification needs
     ...(ceyPassEnabled
       ? [
           {
-            label: "Connect CeyPass",
-            sub: "Your Ceylon Cash account, used across its apps",
+            label: "Confirm your email",
+            sub: "Needed once to verify your identity",
             img: "/emoji/animated/id-card.webp",
             done: !!me?.ceypass_link_id,
             go: () => {
@@ -64,7 +65,7 @@ export function GetStartedCard({ hasSats }: { hasSats: boolean }) {
                   haptic.notify("error");
                   toast({
                     type: "error",
-                    title: "Couldn't connect CeyPass",
+                    title: "Couldn't confirm your email",
                     description: ceyPassConnectMessage(
                       e instanceof FetchyError ? (e.code ?? "") : ""
                     ),

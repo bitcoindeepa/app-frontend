@@ -6,12 +6,13 @@ import { queryKeys } from "@/lib/query-keys";
 import { usePlatform } from "@/platform";
 
 /**
- * What CeyPass does on this backend: `GET /auth/ceypass` → `{ enabled, kyc }`.
- * `enabled` = Sign in with CeyPass (its CEYPASS_CLIENT_ID is set); `kyc` =
- * identity verification runs on CeyPass (its API key is set too; missing on
- * an older backend). Public, so it works signed out.
+ * What CeyPass does on this backend: `GET /auth/ceypass` → `{ enabled, kyc,
+ * bank_accounts }`. `enabled` = Sign in with CeyPass (its CEYPASS_CLIENT_ID is
+ * set); `kyc` / `bank_accounts` = verification and linked members' bank
+ * accounts run on CeyPass (its API key is set too; missing on an older
+ * backend). Public, so it works signed out.
  */
-export type CeyPassStatus = { enabled: boolean; kyc?: boolean };
+export type CeyPassStatus = { enabled: boolean; kyc?: boolean; bank_accounts?: boolean };
 
 export const ceyPassStatusOptions = () =>
   queryOptions({

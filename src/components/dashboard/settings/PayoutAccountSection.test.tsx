@@ -399,7 +399,7 @@ describe("PayoutAccountSection", () => {
 
   describe("adding through CeyPass (members linked to it)", () => {
     const linked = () => {
-      backend("GET", "/auth/ceypass", { enabled: true });
+      backend("GET", "/auth/ceypass", { enabled: true, kyc: true, bank_accounts: true });
       backend("GET", "/user/me", userMe({ ceypass_link_id: "lnk_1" }));
     };
     const OPTION = {
@@ -478,6 +478,29 @@ describe("PayoutAccountSection", () => {
       await submit(user);
       expect(await screen.findByRole("button", { name: "Continue" })).toBeTruthy();
       expect(screen.getByText(/secure sign-in for Ceylon Cash/)).toBeTruthy();
+    });
+
+    it("uses the statement form while the backend takes bank accounts only by statement", async () => {
+      // Sign-in with CeyPass on, its bank accounts not (no API key there)
+      backend("GET", "/auth/ceypass", { enabled: true });
+      backend("GET", "/user/me", userMe({ ceypass_link_id: "lnk_1" }));
+      const { user } = await open();
+      await user.click(screen.getByRole("button", { name: /Add bank account/ }));
+      expect(await screen.findByRole("button", { name: "Upload statement" })).toBeTruthy();
+    });
+
+    it("falls back to the statement form when CeyPass's bank routes say they're off", async () => {
+      linked();
+      backend("GET", "/bank-accounts/ceypass-options", () =>
+        Response.json(
+          { code: "ceypass_required", message: "Connect CeyPass first." },
+          { status: 409 }
+        )
+      );
+      const { user } = await open();
+      await user.click(screen.getByRole("button", { name: /Add bank account/ }));
+      expect(await screen.findByRole("button", { name: "Upload statement" })).toBeTruthy();
+      expect(screen.queryByText("Connect CeyPass first.")).toBeNull();
     });
 
     it("says once that the account was submitted when CeyPass sends them back", async () => {

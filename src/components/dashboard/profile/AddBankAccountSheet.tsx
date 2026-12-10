@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
 import { Bone } from "@/components/ui/bone";
@@ -35,10 +35,13 @@ type Props = { open: boolean; onOpenChange: (open: boolean) => void };
 export function AddBankAccountSheet(props: Props) {
   const status = useQuery(ceyPassStatusOptions());
   const me = useUserMe();
-  // The backend refused the upload: this member adds accounts on CeyPass
-  const [onCeyPass, setOnCeyPass] = useState(false);
+  // The backend overruled the pick: 409 ceypass_bank_required on the upload
+  // (add it on CeyPass), or ceypass_required from CeyPass's routes (CeyPass
+  // can't take it here: upload a statement)
+  const [forced, setForced] = useState<"ceypass" | "statement" | null>(null);
+  const toStatement = useCallback(() => setForced("statement"), []);
   // Which form isn't known until both answer (a failed status check means CeyPass is off)
-  if (!onCeyPass && (status.isPending || me.isPending)) {
+  if (!forced && (status.isPending || me.isPending)) {
     return (
       <Sheet open={props.open} onOpenChange={props.onOpenChange} title="Add bank account" flow>
         <div className="flex flex-col gap-3 px-4 pt-1 pb-6">
@@ -48,12 +51,21 @@ export function AddBankAccountSheet(props: Props) {
       </Sheet>
     );
   }
-  return onCeyPass || (status.data?.enabled === true && me.data?.ceypass_link_id) ? (
-    <CeyPassBankAccountSheet {...props} />
+  const onCeyPass =
+    forced === "ceypass" ||
+    (forced !== "statement" &&
+      status.data?.enabled === true &&
+      status.data.bank_accounts === true &&
+      !!me.data?.ceypass_link_id);
+  return onCeyPass ? (
+    <CeyPassBankAccountSheet {...props} onStatementRequired={toStatement} />
   ) : (
-    <StatementBankAccountSheet {...props} onCeyPassRequired={() => setOnCeyPass(true)} />
+    <StatementBankAccountSheet {...props} onCeyPassRequired={() => setForced("ceypass")} />
   );
 }
+
+/** CeyPass's bank routes aren't on for this member (e.g. no API key there yet) */
+const ceyPassOff = (e: unknown) => e instanceof FetchyError && e.code === "ceypass_required";
 
 /** A refusal as text; a locked app shows the passkey lock instead (they tap again) */
 function failure(e: Error): string | null {
@@ -65,7 +77,11 @@ function failure(e: Error): string | null {
 const needsConsent = (e: unknown) =>
   e instanceof FetchyError && e.code === "ceypass_consent_required";
 
-function CeyPassBankAccountSheet({ open, onOpenChange }: Props) {
+function CeyPassBankAccountSheet({
+  open,
+  onOpenChange,
+  onStatementRequired,
+}: Props & { onStatementRequired: () => void }) {
   const toast = useToast();
   const options = useCeyPassBankOptions(open);
   const addNew = useAddBankOnCeyPass();
@@ -80,7 +96,17 @@ function CeyPassBankAccountSheet({ open, onOpenChange }: Props) {
     connect.isPending ||
     connect.isSuccess;
 
+  // The backend can't take it on CeyPass after all: the statement form instead
+  const optionsOff = ceyPassOff(options.error);
+  useEffect(() => {
+    if (optionsOff) onStatementRequired();
+  }, [optionsOff, onStatementRequired]);
+
   const failed = (title: string) => (e: Error) => {
+    if (ceyPassOff(e)) {
+      onStatementRequired();
+      return;
+    }
     if (needsConsent(e)) {
       setAskConsent(true);
       return;

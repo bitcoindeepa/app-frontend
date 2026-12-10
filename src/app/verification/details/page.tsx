@@ -118,9 +118,11 @@ export default function VerificationDetailsPage() {
     setErrors((prev) => ({ ...prev, [name]: fieldError(name, value) }));
   };
 
-  // Verification runs on CeyPass, so they confirm their email there first
-  const needsEmail =
-    kycInitiate.error instanceof FetchyError && kycInitiate.error.code === "ceypass_required";
+  // Verification runs on CeyPass, so they confirm their email there first;
+  // a member who connected before verification moved there allows it there
+  const initiateCode = kycInitiate.error instanceof FetchyError ? kycInitiate.error.code : null;
+  const needsConsent = initiateCode === "ceypass_consent_required";
+  const needsEmail = initiateCode === "ceypass_required" || needsConsent;
 
   const onConfirmEmail = () => {
     if (connect.isPending || connect.isSuccess) return;
@@ -236,10 +238,13 @@ export default function VerificationDetailsPage() {
               className="bg-card shadow-card flex flex-col gap-3 rounded-xl px-4 py-3"
             >
               <div>
-                <p className="text-ink text-[15px] leading-5 font-bold">Confirm your email first</p>
+                <p className="text-ink text-[15px] leading-5 font-bold">
+                  {needsConsent ? "Allow identity verification" : "Confirm your email first"}
+                </p>
                 <p className="text-ink2 mt-1 text-[13px] leading-4.5">
-                  We&apos;ll send a code to your email. You only do this once, and your verified ID
-                  then works across Ceylon Cash apps.
+                  {needsConsent
+                    ? "Allow Bitcoin Deepa to see your verified ID, then come back to verify."
+                    : "We'll send a code to your email. You only do this once, and your verified ID then works across Ceylon Cash apps."}
                 </p>
               </div>
               <Button

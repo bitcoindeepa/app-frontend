@@ -196,6 +196,27 @@ describe("the verification details page", () => {
       expect(connect[0].body).toEqual({ return_to: "/verification/details" });
     });
 
+    it("asks a member who connected before to allow verification, the same way", async () => {
+      backend("POST", "/user", { success: true });
+      backend("POST", "/user/kyc/initiate", () =>
+        Response.json(
+          { code: "ceypass_consent_required", message: "Allow Bitcoin Deepa on CeyPass." },
+          { status: 409 }
+        )
+      );
+      backend("POST", "/auth/ceypass/connect", { url: "https://pass.test/consent" });
+      const { user } = await open();
+      await fillIn(user);
+      await user.click(startButton());
+
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain("Allow identity verification");
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+      await waitFor(() =>
+        expect(location.assign).toHaveBeenCalledWith("https://pass.test/consent")
+      );
+    });
+
     it("says how confirming the email went when CeyPass sends them back", async () => {
       location = stubLocation("/verification/details?ceypass=connected");
       await open();

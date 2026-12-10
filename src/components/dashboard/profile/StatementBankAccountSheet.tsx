@@ -20,6 +20,7 @@ import {
   STATEMENT_TYPES,
   type BankAccountFormInput,
 } from "@/lib/validations";
+import { FetchyError } from "@/lib/fetchy";
 import { haptic } from "@/platform";
 
 type FieldName = keyof BankAccountFormInput;
@@ -38,9 +39,12 @@ const fileSize = (bytes: number) =>
 export function StatementBankAccountSheet({
   open,
   onOpenChange,
+  onCeyPassRequired,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The backend says this member adds accounts on CeyPass (409 ceypass_bank_required) */
+  onCeyPassRequired?: () => void;
 }) {
   const toast = useToast();
   const { data: banks, isLoading: banksLoading, error: banksError } = useBanks(open);
@@ -108,7 +112,14 @@ export function StatementBankAccountSheet({
         });
         close(false);
       },
-      onError: () => haptic.notify("error"),
+      onError: (e) => {
+        if (e instanceof FetchyError && e.code === "ceypass_bank_required") {
+          addAccount.reset();
+          onCeyPassRequired?.();
+          return;
+        }
+        haptic.notify("error");
+      },
     });
   };
 

@@ -443,6 +443,43 @@ describe("PayoutAccountSection", () => {
       expect(await screen.findByText("Bank account added")).toBeTruthy();
     });
 
+    it("asks a member who connected before to allow bank accounts, then goes to CeyPass", async () => {
+      linked();
+      backend("GET", "/bank-accounts/ceypass-options", () =>
+        Response.json(
+          { code: "ceypass_consent_required", message: "Allow Bitcoin Deepa." },
+          { status: 409 }
+        )
+      );
+      const connect = backend("POST", "/auth/ceypass/connect", {
+        url: "https://pass.test/consent",
+      });
+      const location = stubLocation("/dashboard/profile");
+      const { user } = await open();
+      await user.click(screen.getByRole("button", { name: /Add bank account/ }));
+      await user.click(await screen.findByRole("button", { name: "Allow access" }));
+      await waitFor(() =>
+        expect(location.assign).toHaveBeenCalledWith("https://pass.test/consent")
+      );
+      expect(connect[0].body).toEqual({ return_to: "/dashboard/profile" });
+    });
+
+    it("switches to CeyPass when the backend refuses a statement upload for this member", async () => {
+      backend("GET", "/auth/ceypass", { enabled: false });
+      backend("POST", "/bank-accounts/statement-upload", () =>
+        Response.json(
+          { code: "ceypass_bank_required", message: "Add your bank account on CeyPass." },
+          { status: 409 }
+        )
+      );
+      backend("GET", "/bank-accounts/ceypass-options", []);
+      const { user } = await open();
+      await fillIn(user);
+      await submit(user);
+      expect(await screen.findByRole("button", { name: "Continue" })).toBeTruthy();
+      expect(screen.getByText(/secure sign-in for Ceylon Cash/)).toBeTruthy();
+    });
+
     it("says once that the account was submitted when CeyPass sends them back", async () => {
       linked();
       stubLocation("/dashboard/profile?bank=submitted");

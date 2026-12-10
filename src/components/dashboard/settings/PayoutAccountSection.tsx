@@ -153,6 +153,8 @@ export function PayoutAccountSection() {
         <span className="text-loss">
           {current.rejectionReason || "This account couldn't be verified against your identity."}
         </span>
+      ) : current.onCeyPass && current.status === "PENDING_REVIEW" ? (
+        "Your statement is being checked against your ID. This usually takes a few hours."
       ) : (
         NOTE[current.status]
       );

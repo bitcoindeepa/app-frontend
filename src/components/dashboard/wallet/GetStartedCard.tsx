@@ -11,7 +11,7 @@ import { useSheets } from "@/components/dashboard/sheets";
 import { useBankAccounts } from "@/hooks/query/useBankAccounts";
 import { useUser } from "@/hooks/useUser";
 import { useUserMe } from "@/hooks/query/useUserMe";
-import { useCeyPassEnabled, useConnectCeyPass } from "@/hooks/query/useCeyPass";
+import { useCeyPassKyc, useConnectCeyPass } from "@/hooks/query/useCeyPass";
 import { useToast } from "@/components/ui/toast";
 import { ceyPassConnectMessage } from "@/lib/auth";
 import { FetchyError } from "@/lib/fetchy";
@@ -39,7 +39,7 @@ export function GetStartedCard({ hasSats }: { hasSats: boolean }) {
   const { current: bankAccount, isLoading: bankLoading } = useBankAccounts();
   const { data: me, isLoading: meLoading } = useUserMe();
   const [claiming, setClaiming] = useState(false);
-  const ceyPassEnabled = useCeyPassEnabled();
+  const ceyPassKyc = useCeyPassKyc();
   const connectCeyPass = useConnectCeyPass();
   const toast = useToast();
 
@@ -47,15 +47,16 @@ export function GetStartedCard({ hasSats }: { hasSats: boolean }) {
   if (kycStatus === undefined || bankLoading || meLoading) return null;
 
   const steps = [
-    // Only while CeyPass is on here: connects the Ceylon Cash account (CeyPass's
-    // own pages ask for the email), which identity verification needs
-    ...(ceyPassEnabled
+    // Only while verification runs on CeyPass: connects the Ceylon Cash account
+    // (CeyPass's own pages ask for the email), which it needs. A member who is
+    // verified already doesn't need it
+    ...(ceyPassKyc
       ? [
           {
             label: "Confirm your email",
             sub: "Needed once to verify your identity",
             img: "/emoji/animated/id-card.webp",
-            done: !!me?.ceypass_link_id,
+            done: !!me?.ceypass_link_id || kycStatus === "APPROVED",
             go: () => {
               if (connectCeyPass.isPending || connectCeyPass.isSuccess) return;
               connectCeyPass.mutate(CEYPASS_RETURN_TO, {

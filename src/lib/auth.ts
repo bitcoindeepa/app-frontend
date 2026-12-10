@@ -295,6 +295,8 @@ export function ceyPassConnectMessage(code: string): string {
       return "Too many attempts. Please wait a minute and try again.";
     case "passkey_required":
       return "Unlock the app with your passkey, then try again.";
+    case "miniapp_reopen_required":
+      return "Close and reopen the app, then try again.";
     case "ceypass_only_sign_in":
       return "CeyPass is how you sign in to this account, so it can't be disconnected.";
     case "attempt_expired":

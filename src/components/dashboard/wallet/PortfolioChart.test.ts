@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPoints, fmtAxisAmount, niceScale } from "./PortfolioChart";
+import { buildPoints, fmtAxisAmount, niceScale, rangeStart } from "./PortfolioChart";
 import type { DcaTransaction } from "@/hooks/query/useTransactionHistory";
 
 const buy = (
@@ -60,5 +60,35 @@ describe("fmtAxisAmount", () => {
     expect(fmtAxisAmount(250_000)).toBe("250K");
     expect(fmtAxisAmount(1_000_000)).toBe("1M");
     expect(fmtAxisAmount(1_500_000)).toBe("1.5M");
+  });
+});
+
+describe("rangeStart", () => {
+  const now = new Date("2026-12-09T10:00:00+05:30").getTime();
+
+  it("starts 3M at the first buy inside it", () => {
+    const points = buildPoints(
+      [
+        buy("2026-06-01T09:00:00+05:30", 1_000, 18_000_000, 1_000),
+        buy("2026-10-01T09:00:00+05:30", 1_000, 18_000_000, 1_000),
+        buy("2026-11-01T09:00:00+05:30", 1_000, 18_000_000, 1_000),
+      ],
+      16_000_000,
+      now
+    );
+    expect(rangeStart(points, "3M")).toBe(1);
+    expect(rangeStart(points, "All")).toBeNull();
+  });
+
+  it("shows everything when no buy falls inside the range", () => {
+    const points = buildPoints(
+      [
+        buy("2026-01-01T09:00:00+05:30", 1_000, 18_000_000, 1_000),
+        buy("2026-05-01T09:00:00+05:30", 1_000, 18_000_000, 1_000),
+      ],
+      16_000_000,
+      now
+    );
+    expect(rangeStart(points, "3M")).toBeNull();
   });
 });

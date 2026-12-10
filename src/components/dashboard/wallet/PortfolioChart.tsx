@@ -79,13 +79,16 @@ export function buildPoints(
   return points;
 }
 
-/** The first point a range starts at; null when the whole history fits in it. */
-function rangeStart(points: ChartPoint[], range: Range): number | null {
+/**
+ * The first point a range starts at; null when the whole history fits in it, or when fewer than
+ * two points fall inside it (no buy in the window), so the chart shows everything instead.
+ */
+export function rangeStart(points: ChartPoint[], range: Range): number | null {
   if (range === "All" || points.length === 0) return null;
   const cutoff = new Date(points[points.length - 1].t);
   cutoff.setMonth(cutoff.getMonth() - RANGE_MONTHS[range]);
   const first = points.findIndex((p) => p.t >= cutoff.getTime());
-  return first > 0 ? first : null;
+  return first > 0 && first < points.length - 1 ? first : null;
 }
 
 /** Axis labels without the noise: 0, 250K, 1M, 1.5M. */
@@ -256,7 +259,7 @@ export function PortfolioChart({ transactions, currentBtcPrice, visible }: Portf
             maxRotation: 0,
             callback: (value) => {
               const t = Number(value);
-              if (t === last?.t) return "Today";
+              if (last?.isNow && t === last.t) return "Today";
               // The year once the line starts in an earlier one.
               return fmtDay(t, new Date(t).getFullYear() !== new Date(last?.t ?? t).getFullYear());
             },

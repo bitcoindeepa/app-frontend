@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { usePlatform } from "@/platform";
 import { loginWithMiniAppInitData, MiniAppLoginError, type MiniAppLoginResponse } from "@/lib/auth";
 import { useSession } from "@/hooks/useSession";
+import { setCeyPassLogin } from "@/lib/ceypass-gate";
 
 /** Mutation key of the Mini App sign-in; useAuthGuard and useBotWalletInit read its result. */
 export const TELEGRAM_SIGN_IN_KEY = ["telegram-sign-in"] as const;
@@ -17,9 +18,11 @@ export type TelegramSignInResult =
   | { rejected: true }
   | ({ rejected: false } & Pick<MiniAppLoginResponse, "walletLinked" | "canMessage">);
 
-async function signInWithTelegram(initDataRaw: string): Promise<TelegramSignInResult> {
+/** Exchanges the launch initData for a session; also tells the CeyPass gate what the login said */
+export async function signInWithTelegram(initDataRaw: string): Promise<TelegramSignInResult> {
   try {
-    const { walletLinked, canMessage } = await loginWithMiniAppInitData(initDataRaw);
+    const { walletLinked, canMessage, ceypass } = await loginWithMiniAppInitData(initDataRaw);
+    setCeyPassLogin(ceypass);
     return { rejected: false, walletLinked, canMessage };
   } catch (error) {
     if (error instanceof MiniAppLoginError && error.rejected) return { rejected: true };

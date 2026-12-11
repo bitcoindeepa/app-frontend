@@ -1,0 +1,86 @@
+/**
+ * The Mini App's CeyPass gate (local half; the backend is the other half).
+ * When the backend requires CeyPass for Mini App members (`GET /auth/ceypass`
+ * `required`), a member whose Telegram account isn't linked to CeyPass can't
+ * use the app until they connect it:
+ * - the Mini App login (`POST /auth/telegram/miniapp`) says so in `ceypass`
+ *   (`connect_required`, `conflict` or `unavailable`), and
+ * - every other call answers 403 `ceypass_required` (fetchy calls
+ *   `ceyPassRequired`), e.g. after a reload, which reuses the saved session
+ *   without logging in again.
+ * `CeyPassGate` reads this and shows a full-screen screen instead of the app.
+ * With the backend's gate off, logins answer `off`/`connected` and no call
+ * answers `ceypass_required`, so nothing here changes anything.
+ */
+
+export type CeyPassLoginStatus =
+  "off" | "connected" | "connect_required" | "conflict" | "unavailable";
+
+/** `ceypass` in the Mini App login answer */
+export interface CeyPassLoginResult {
+  status: CeyPassLoginStatus;
+  /** For `conflict`: `ceypass_in_use` | `ceypass_other_account` */
+  code?: string;
+}
+
+export interface CeyPassGateSnapshot {
+  /** What the latest Mini App login said (null: no login on this page load) */
+  login: CeyPassLoginResult | null;
+  /** A call answered 403 ceypass_required since the last login */
+  required: boolean;
+}
+
+const EMPTY: CeyPassGateSnapshot = { login: null, required: false };
+
+let snapshot: CeyPassGateSnapshot = EMPTY;
+const listeners = new Set<() => void>();
+
+const emit = (next: CeyPassGateSnapshot) => {
+  snapshot = next;
+  listeners.forEach((notify) => notify());
+};
+
+export function subscribeCeyPassGate(onChange: () => void): () => void {
+  listeners.add(onChange);
+  return () => listeners.delete(onChange);
+}
+
+export const getCeyPassGateSnapshot = (): CeyPassGateSnapshot => snapshot;
+export const getServerCeyPassGateSnapshot = (): CeyPassGateSnapshot => EMPTY;
+
+/** A Mini App login answered (its `ceypass`, missing on an older backend) */
+export function setCeyPassLogin(login: CeyPassLoginResult | null | undefined): void {
+  emit({ login: login ?? null, required: false });
+}
+
+/** The backend answered 403 ceypass_required (fetchy) */
+export function ceyPassRequired(): void {
+  if (snapshot.required) return;
+  emit({ ...snapshot, required: true });
+}
+
+/** CeyPass is connected now: let them in */
+export function clearCeyPassGate(): void {
+  if (snapshot === EMPTY) return;
+  emit(EMPTY);
+}
+
+export type CeyPassGateReason = "connect_required" | "conflict" | "unavailable";
+
+/**
+ * Why the gate is shown, or null when it isn't. A login answer only counts
+ * while the backend says the gate is on (`requiredByBackend`); a 403
+ * ceypass_required is the backend enforcing it, so it always does.
+ */
+export function ceyPassGateReason(
+  state: CeyPassGateSnapshot,
+  requiredByBackend: boolean
+): CeyPassGateReason | null {
+  const status = state.login?.status;
+  const fromLogin =
+    status === "connect_required" || status === "conflict" || status === "unavailable"
+      ? status
+      : null;
+  if (state.required) return fromLogin ?? "connect_required";
+  return requiredByBackend ? fromLogin : null;
+}

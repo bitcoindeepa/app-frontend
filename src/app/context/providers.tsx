@@ -12,6 +12,7 @@ import { SwipeClickGuard } from "@/components/swipe-click-guard";
 import { useBotWalletInit } from "@/hooks/useBotWalletInit";
 import { useToast } from "@/components/ui/toast";
 import { TELEGRAM_BOT_URL } from "@/lib/constants";
+import { CeyPassGate } from "@/components/auth/CeyPassGate";
 import ThemeProvider from "./theme";
 
 // Registers/refreshes the Telegram user on launch (and after the session
@@ -79,7 +80,8 @@ export default function Providers({ children }: { children: React.ReactNode }) {
           <ToastProvider>
             <BotWalletOnLaunch />
             <OfflineBanner />
-            {children}
+            {/* Mini App: replaces the app while CeyPass is required and not connected */}
+            <CeyPassGate>{children}</CeyPassGate>
             <ConfirmHost />
           </ToastProvider>
         </QueryClientProvider>

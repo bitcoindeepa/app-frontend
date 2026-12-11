@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const env = vi.hoisted(() => ({ apiBaseUrl: "https://api.test", token: null as string | null }));
 const onUnauthorized = vi.hoisted(() => vi.fn());
 const passkeyRequired = vi.hoisted(() => vi.fn());
+const ceyPassRequired = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/constants", () => ({
   get API_BASE_URL() {
@@ -13,6 +14,7 @@ vi.mock("@/lib/constants", () => ({
 }));
 vi.mock("@/lib/auth", () => ({ getMiniAppToken: () => env.token, onUnauthorized }));
 vi.mock("@/lib/app-lock", () => ({ passkeyRequired }));
+vi.mock("@/lib/ceypass-gate", () => ({ ceyPassRequired }));
 
 import fetchy, { FetchyError } from "@/lib/fetchy";
 
@@ -49,6 +51,7 @@ beforeEach(() => {
   env.token = null;
   onUnauthorized.mockReset();
   passkeyRequired.mockReset();
+  ceyPassRequired.mockReset();
   fetchMock.mockReset();
   respond(200, {});
   vi.stubGlobal("fetch", fetchMock);
@@ -271,6 +274,21 @@ describe("a 403", () => {
     respond(400, { code: "passkey_required" });
     await failure(fetchy.post("/bank-accounts", {}));
     expect(passkeyRequired).not.toHaveBeenCalled();
+  });
+
+  it("ceypass_required shows the CeyPass gate and still reaches the caller", async () => {
+    respond(403, { message: "Connect CeyPass", code: "ceypass_required" });
+    const error = await failure(fetchy.get("/user/me"));
+    expect(error.code).toBe("ceypass_required");
+    expect(ceyPassRequired).toHaveBeenCalledTimes(1);
+    expect(passkeyRequired).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it("a 409 ceypass_required (verification) doesn't show the gate", async () => {
+    respond(409, { code: "ceypass_required" });
+    await failure(fetchy.post("/user/kyc/initiate", {}));
+    expect(ceyPassRequired).not.toHaveBeenCalled();
   });
 });
 

@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "@/lib/constants";
 import { markLoginStarted } from "@/lib/app-lock";
+import type { CeyPassLoginResult } from "@/lib/ceypass-gate";
 
 /**
  * Client-side view of the backend session (BitcoinDeepa-DCA-BE user_session).
@@ -42,6 +43,8 @@ export interface MiniAppLoginResponse {
   walletLinked: boolean;
   /** New wallets only: false = the bot can't message the user yet */
   canMessage: boolean | null;
+  /** Their CeyPass link (missing on an older backend); see lib/ceypass-gate.ts */
+  ceypass?: CeyPassLoginResult;
 }
 
 const MINIAPP_SESSION_KEY = "bitcoin-deepa-session";
@@ -322,6 +325,8 @@ export function loginErrorMessage(code: string | null): string | null {
       return "CeyPass didn't share your account. Please try again.";
     case "not_configured":
       return "That sign-in isn't available right now.";
+    case "ceypass_unavailable":
+      return "Sign in with CeyPass isn't available right now. Try again later.";
     case "rate_limited":
       return "Too many attempts. Please wait a minute and try again.";
     case "signed_out":

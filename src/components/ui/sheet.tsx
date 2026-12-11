@@ -47,6 +47,8 @@ interface SheetProps {
   onBack?: () => void;
   /** Hide the close button (e.g. while a payment is processing). */
   hideClose?: boolean;
+  /** Keep it open on a tap or click outside it (a question that needs an answer). */
+  keepOpenOnOutsidePress?: boolean;
   /** Sticky footer (the main action). */
   footer?: React.ReactNode;
   /** Taller sheet for multi-step flows, so steps don't jump in height. */
@@ -88,6 +90,7 @@ export function Sheet({
   title,
   onBack,
   hideClose,
+  keepOpenOnOutsidePress,
   footer,
   flow,
   className,
@@ -98,6 +101,7 @@ export function Sheet({
   return (
     <Drawer.Root
       open={animatedOpen}
+      disablePointerDismissal={keepOpenOnOutsidePress}
       onOpenChange={(next, details) => {
         // No close button means "can't leave right now" (e.g. a payment in flight): no swipe either.
         if (!next && hideClose && details.reason === "swipe") {

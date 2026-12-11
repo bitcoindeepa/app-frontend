@@ -51,6 +51,22 @@ describe("TelegramQuestionSheet", () => {
     await waitFor(() => expect(screen.queryByRole("heading", { name: QUESTION })).toBeNull());
   });
 
+  it("stays open on a click outside it, without answering", async () => {
+    backend("GET", "/user/me", userMe({ telegram_id: null, telegram_question: "pending" }));
+    const answers = backend("POST", "/user/telegram-question", {});
+    const { user } = renderScreen(
+      <>
+        <button type="button">behind</button>
+        <TelegramQuestionSheet />
+      </>
+    );
+    expect(await screen.findByRole("heading", { name: QUESTION })).toBeTruthy();
+    await user.click(document.body);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.getByRole("heading", { name: QUESTION })).toBeTruthy();
+    expect(answers).toHaveLength(0);
+  });
+
   it("doesn't ask once it's answered", async () => {
     const me = backend("GET", "/user/me", userMe({ telegram_question: null }));
     renderScreen(<TelegramQuestionSheet />);

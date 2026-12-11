@@ -60,19 +60,25 @@ beforeEach(() => {
 });
 
 describe("BrowserLoginScreen", () => {
-  describe("Sign in with Telegram", () => {
-    it("leaves for the backend's login, to come back to the wallet", async () => {
-      const { user } = open();
-      await user.click(screen.getByRole("button", { name: "Sign in with Telegram" }));
-      expect(assign).toHaveBeenCalledExactlyOnceWith(
-        "https://api.test/auth/telegram/start?return_to=%2Fdashboard%3Ftab%3Dwallet"
-      );
+  describe("no Telegram sign-in on the web", () => {
+    it("offers CeyPass and passkey only", async () => {
+      open();
+      expect(await screen.findByRole("button", { name: "Sign in with CeyPass" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Sign in with passkey" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Telegram/ })).toBeNull();
     });
 
     it("loads no Telegram script on the page", () => {
       open();
       expect(document.querySelector("script")).toBeNull();
       expect(document.querySelector("iframe")).toBeNull();
+    });
+
+    it("sends an old Telegram sign-in link to CeyPass", () => {
+      open("/?login_error=telegram_web_login_removed");
+      expect(screen.getByRole("alert").textContent).toBe(
+        "Sign in with Telegram has moved. Sign in with CeyPass instead."
+      );
     });
   });
 
@@ -132,11 +138,11 @@ describe("BrowserLoginScreen", () => {
   });
 
   describe("Sign in with passkey", () => {
-    it("is hidden where the browser can't do passkeys", () => {
+    it("is hidden where the browser can't do passkeys", async () => {
       supportsPasskeys.mockReturnValue(false);
       open();
       expect(screen.queryByRole("button", { name: "Sign in with passkey" })).toBeNull();
-      expect(screen.getByRole("button", { name: "Sign in with Telegram" })).toBeTruthy();
+      expect(await screen.findByRole("button", { name: "Sign in with CeyPass" })).toBeTruthy();
     });
 
     it("signs in, already unlocked, so the lock doesn't ask a second time", async () => {

@@ -7,12 +7,18 @@ import { usePlatform } from "@/platform";
 
 /**
  * What CeyPass does on this backend: `GET /auth/ceypass` → `{ enabled, kyc,
- * bank_accounts }`. `enabled` = Sign in with CeyPass (its CEYPASS_CLIENT_ID is
+ * bank_accounts, required }`. `enabled` = Sign in with CeyPass (its CEYPASS_CLIENT_ID is
  * set); `kyc` / `bank_accounts` = verification and linked members' bank
  * accounts run on CeyPass (its API key is set too; missing on an older
- * backend). Public, so it works signed out.
+ * backend); `required` = Mini App members must connect CeyPass to use the
+ * app (CeyPassGate). Public, so it works signed out.
  */
-export type CeyPassStatus = { enabled: boolean; kyc?: boolean; bank_accounts?: boolean };
+export type CeyPassStatus = {
+  enabled: boolean;
+  kyc?: boolean;
+  bank_accounts?: boolean;
+  required?: boolean;
+};
 
 export const ceyPassStatusOptions = () =>
   queryOptions({
@@ -36,6 +42,12 @@ export function useCeyPassEnabled(enabled = true) {
 export function useCeyPassKyc() {
   const { data } = useQuery(ceyPassStatusOptions());
   return data?.enabled === true && data.kyc === true;
+}
+
+/** True only once the backend says Mini App members must connect CeyPass */
+export function useCeyPassRequired(enabled = true) {
+  const { data } = useQuery({ ...ceyPassStatusOptions(), enabled });
+  return enabled && data?.required === true;
 }
 
 /**

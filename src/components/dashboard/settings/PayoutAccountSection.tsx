@@ -50,9 +50,10 @@ export function PayoutAccountSection() {
     if (!current) return;
     haptic.impact("light");
     const confirmed = await platform.confirm({
-      title: "Remove bank account?",
+      title: current.onCeyPass ? "Remove from Bitcoin Deepa?" : "Remove bank account?",
+      // Removing here never deletes it from CeyPass: other Ceylon Cash apps may use it
       message: current.onCeyPass
-        ? `${current.bankName} ${current.accountNumber} won't get payouts here any more. It stays on your Ceylon Cash account, so you can use it again later.`
+        ? `${current.bankName} ${current.accountNumber} won't get payouts from Bitcoin Deepa any more. It stays on your Ceylon Cash account for your other apps, and you can use it here again later.`
         : `${current.bankName} ${current.accountNumber} won't get payouts any more. To sell again, you'll add an account and wait for it to be verified.`,
       confirmText: "Remove",
       cancelText: "Keep it",
@@ -63,7 +64,10 @@ export function PayoutAccountSection() {
     try {
       await remove.mutateAsync(current.id);
       haptic.notify("success");
-      toast({ type: "success", title: "Bank account removed" });
+      toast({
+        type: "success",
+        title: current.onCeyPass ? "Removed from Bitcoin Deepa" : "Bank account removed",
+      });
     } catch (err) {
       haptic.notify("error");
       toast({

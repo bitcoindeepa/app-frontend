@@ -6,66 +6,23 @@ import { TelegramAppIcon } from "@/components/ui/app-icons";
 import { LandingShell, LogoStage } from "@/components/auth/LandingShell";
 import { UserProgress } from "@/components/auth/UserProgress";
 import { loginErrorMessage } from "@/lib/auth";
-import {
-  TELEGRAM_BOT_USERNAME,
-  TELEGRAM_MINI_APP_DEEP_LINK,
-  TELEGRAM_MINI_APP_URL,
-} from "@/lib/constants";
+import { TELEGRAM_BOT_USERNAME, TELEGRAM_MINI_APP_URL } from "@/lib/constants";
+import { openMiniApp } from "@/lib/open-mini-app";
 import { usePlatform } from "@/platform";
-import TelegramLoginButton from "@/components/auth/TelegramLoginButton";
 import { PasskeyLoginButton } from "@/components/auth/PasskeyLoginButton";
 import { CeyPassLoginButton } from "@/components/auth/CeyPassLoginButton";
 import { useCeyPassEnabled } from "@/hooks/query/useCeyPass";
 import { InstallButton } from "@/pwa";
 
 /**
- * "Prefer Telegram?" opens the Mini App itself, not the bot chat. On a phone
- * the tg:// link goes straight into the Telegram app (an installed PWA would
- * otherwise bounce through Safari's t.me page); if Telegram isn't installed
- * the page stays visible, so fall back to the t.me link after a moment. On a
- * computer the t.me link opens in a new tab (Telegram Desktop or Web).
- *
- * Safari asks "Open in Telegram?" first, and the page stays visible while it
- * does, so visibilitychange alone can't tell a slow tap from no Telegram: the
- * dialog takes focus (blur), and leaving fires pagehide/visibilitychange. Any
- * of those cancels the fallback, so a slow tap never ends on the t.me page.
- *
- * In the installed app the fallback navigates the app itself to t.me; that's
- * outside the app's scope, so the system shows it in an in-app browser
- * (intended: Telegram Web is the only way in without the Telegram app).
- */
-function openMiniApp(e: React.MouseEvent<HTMLAnchorElement>, isMobile: boolean) {
-  if (!isMobile) return;
-  e.preventDefault();
-  let left = false;
-  const onLeave = () => {
-    left = true;
-  };
-  const onVisibility = () => {
-    if (document.visibilityState === "hidden") left = true;
-  };
-  document.addEventListener("visibilitychange", onVisibility);
-  window.addEventListener("pagehide", onLeave);
-  window.addEventListener("blur", onLeave);
-  window.location.href = TELEGRAM_MINI_APP_DEEP_LINK;
-  window.setTimeout(() => {
-    document.removeEventListener("visibilitychange", onVisibility);
-    window.removeEventListener("pagehide", onLeave);
-    window.removeEventListener("blur", onLeave);
-    if (!left && document.visibilityState === "visible" && document.hasFocus()) {
-      window.location.href = TELEGRAM_MINI_APP_URL;
-    }
-  }, 2500);
-}
-
-/**
- * Shown when the app is opened outside Telegram (a plain browser tab).
- * "Log In with Telegram" is a redirect through the backend (OIDC), which
- * comes back with a session cookie; useSession then moves the user on. A
- * failed login comes back here with ?login_error=<code>. "Sign in with
- * CeyPass" works the same way (CeyPassLoginButton, shown once the backend
- * says it's on). Members who added a passkey can sign in
- * with it instead (PasskeyLoginButton).
+ * Shown when the app is opened outside Telegram (a plain browser tab). The
+ * web signs in with CeyPass or a passkey only; Telegram sign-in lives in the
+ * Mini App ("Prefer Telegram?"). "Sign in with CeyPass" (CeyPassLoginButton,
+ * shown once the backend says it's on) is a redirect through the backend,
+ * which comes back with a session cookie; useSession then moves the user on.
+ * A failed login comes back here with ?login_error=<code> (an old Telegram
+ * sign-in link: telegram_web_login_removed). Members who added a passkey can
+ * sign in with it instead (PasskeyLoginButton).
  */
 export default function BrowserLoginScreen() {
   const { isMobileDevice } = usePlatform();
@@ -103,7 +60,6 @@ export default function BrowserLoginScreen() {
       </div>
 
       <div className="stagger mt-8 flex w-full flex-col gap-3">
-        <TelegramLoginButton className="w-full" />
         {ceyPassEnabled && <CeyPassLoginButton className="w-full" />}
         <PasskeyLoginButton onError={setPasskeyError} />
         {error && (

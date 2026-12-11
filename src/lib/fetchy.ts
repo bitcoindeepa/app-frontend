@@ -11,6 +11,7 @@
  * - Sends/parses JSON; empty responses (e.g. 204) resolve to undefined.
  * - A 403 passkey_required locks the app (lib/app-lock.ts): the lock screen
  *   asks for the passkey, then the user can retry.
+ * - A 403 ceypass_required shows the Mini App's CeyPass gate (lib/ceypass-gate.ts).
  * - Throws FetchyError (message + HTTP status) on non-OK responses, so TanStack
  *   Query sees them as errors.
  * - Bypasses the browser HTTP cache — TanStack Query owns caching.
@@ -20,6 +21,7 @@
 import { API_BASE_URL } from "@/lib/constants";
 import { getMiniAppToken, onUnauthorized } from "@/lib/auth";
 import { passkeyRequired } from "@/lib/app-lock";
+import { ceyPassRequired } from "@/lib/ceypass-gate";
 
 type FetchOptions = Omit<RequestInit, "headers" | "body"> & {
   headers?: Record<string, string>;
@@ -92,6 +94,11 @@ async function request<T>(
   // (or its unlock ran out): show the lock screen. The caller still gets the error.
   if (backend && response.status === 403 && code === "passkey_required") {
     passkeyRequired();
+  }
+  // Mini App: the backend requires CeyPass and this member hasn't connected
+  // it. CeyPassGate covers the app with the connect screen.
+  if (backend && response.status === 403 && code === "ceypass_required") {
+    ceyPassRequired();
   }
 
   if (!response.ok) {

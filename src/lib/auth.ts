@@ -1,12 +1,13 @@
 import { API_BASE_URL } from "@/lib/constants";
 import { markLoginStarted } from "@/lib/app-lock";
+import type { CeyPassLoginResult } from "@/lib/ceypass-gate";
 
 /**
  * Client-side view of the backend session (BitcoinDeepa-DCA-BE user_session).
  *
- * - Web: the session is the backend's HttpOnly cookie, set by its
- *   "Log In with Telegram" redirect (/auth/telegram/start) and sent with
- *   credentials on our requests. JS never sees a token; GET /auth/me says
+ * - Web: the session is the backend's HttpOnly cookie, set by its "Sign in
+ *   with CeyPass" redirect (/auth/ceypass/start) or a passkey sign-in, and
+ *   sent with credentials on our requests. JS never sees a token; GET /auth/me says
  *   whether we're signed in.
  * - Mini App: initData is exchanged once at launch (POST
  *   /auth/telegram/miniapp) for a session token, kept in memory and
@@ -42,6 +43,15 @@ export interface MiniAppLoginResponse {
   walletLinked: boolean;
   /** New wallets only: false = the bot can't message the user yet */
   canMessage: boolean | null;
+  /** Their CeyPass link (missing on an older backend); see lib/ceypass-gate.ts */
+  ceypass?: CeyPassLoginResult;
+  /**
+   * The bot's refusal code when joining this member's Telegram wallet to their
+   * app wallet failed (`telegram_wallet_busy`, `sender_not_allowed`, ...);
+   * null when it worked or there was nothing to join. Missing on an older
+   * backend (= null). See walletJoinErrorMessage.
+   */
+  walletJoinError?: string | null;
 }
 
 const MINIAPP_SESSION_KEY = "bitcoin-deepa-session";
@@ -244,28 +254,9 @@ export async function logoutSession(all = false): Promise<void> {
 }
 
 /**
- * Start "Log In with Telegram": a full-page redirect to Telegram and back.
- * The page it returns to doesn't ask for the passkey (lib/app-lock.ts).
- */
-export function startWebLogin(returnTo?: string, referralCode?: string): void {
-  markLoginStarted();
-  window.location.assign(webLoginUrl(returnTo, referralCode));
-}
-
-/** Where the web login starts (a full-page redirect to Telegram and back) */
-export function webLoginUrl(returnTo?: string, referralCode?: string): string {
-  const params = new URLSearchParams();
-  if (returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")) {
-    params.set("return_to", returnTo);
-  }
-  if (referralCode) params.set("ref", referralCode);
-  const query = params.toString();
-  return `${API_BASE_URL}/auth/telegram/start${query ? `?${query}` : ""}`;
-}
-
-/**
- * Start "Sign in with CeyPass": a full-page redirect to CeyPass and back,
- * like the Telegram login (the page it returns to doesn't ask for the passkey).
+ * Start "Sign in with CeyPass": a full-page redirect to CeyPass and back (the
+ * page it returns to doesn't ask for the passkey). The web has no Telegram
+ * login: the Mini App signs in with its own initData.
  */
 export function startCeyPassLogin(returnTo?: string): void {
   markLoginStarted();
@@ -322,6 +313,11 @@ export function loginErrorMessage(code: string | null): string | null {
       return "CeyPass didn't share your account. Please try again.";
     case "not_configured":
       return "That sign-in isn't available right now.";
+    case "ceypass_unavailable":
+      return "Sign in with CeyPass isn't available right now. Try again later.";
+    // An old "Sign in with Telegram" link: the web signs in with CeyPass now
+    case "telegram_web_login_removed":
+      return "Sign in with Telegram has moved. Sign in with CeyPass instead.";
     case "rate_limited":
       return "Too many attempts. Please wait a minute and try again.";
     case "signed_out":
@@ -329,6 +325,30 @@ export function loginErrorMessage(code: string | null): string | null {
     default:
       return "Couldn't sign you in. Please try again.";
   }
+}
+
+/**
+ * The Mini App's notice when the login couldn't join the member's Telegram
+ * wallet to their app wallet (login answer `walletJoinError`), or null when
+ * there's nothing to say. Only `telegram_wallet_busy` needs the member (a
+ * savings pot in the bot holds sats); the rest the backend retries at the
+ * next launch.
+ */
+export function walletJoinErrorMessage(
+  code: string | null | undefined
+): { title: string; description: string } | null {
+  if (!code) return null;
+  if (code === "telegram_wallet_busy") {
+    return {
+      title: "Finish linking your wallets",
+      description: "Withdraw your savings pot in the bot chat, then reopen the app.",
+    };
+  }
+  return {
+    title: "Your Telegram wallet isn't linked yet",
+    description:
+      "We couldn't link your Telegram wallet yet. We'll try again next time you open the app.",
+  };
 }
 
 // ---- "Returning user" flag (UX only, not a credential) ----

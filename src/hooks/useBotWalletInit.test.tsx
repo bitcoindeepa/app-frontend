@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import type { Platform } from "@/platform/types";
 import { telegramPlatform } from "@/test/platform";
 import { createTestQueryClient, renderHookWithClient } from "@/test/render";
@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 startBackend();
 
 const onCantMessage = vi.fn();
+const onWalletJoinError = vi.fn();
 
 /** The Mini App opens: it signs in, then follows up on what the login said about the bot */
 function launch() {
@@ -25,7 +26,7 @@ function launch() {
   const view = renderHookWithClient(
     () => {
       useRegisterUser();
-      useBotWalletInit(onCantMessage);
+      useBotWalletInit(onCantMessage, onWalletJoinError);
       return useSession();
     },
     { queryClient }
@@ -38,6 +39,7 @@ beforeEach(() => {
   signOut();
   platform.current = telegramPlatform();
   onCantMessage.mockReset();
+  onWalletJoinError.mockReset();
 });
 
 describe("useBotWalletInit", () => {
@@ -97,5 +99,50 @@ describe("useBotWalletInit", () => {
     expect(platform.current.requestWriteAccess).not.toHaveBeenCalled();
     expect(invalidate).not.toHaveBeenCalled();
     expect(onCantMessage).not.toHaveBeenCalled();
+  });
+
+  describe("joining the Telegram wallet to the app wallet", () => {
+    it.each(["telegram_wallet_busy", "sender_not_allowed", "unavailable"])(
+      "passes on why it failed (%s)",
+      async (code) => {
+        backend("POST", "/auth/telegram/miniapp", miniAppLogin({ walletJoinError: code }));
+        const { signedIn } = launch();
+        await signedIn();
+        await waitFor(() => expect(onWalletJoinError).toHaveBeenCalledExactlyOnceWith(code));
+      }
+    );
+
+    it.each([
+      ["null", { walletJoinError: null }],
+      ["missing (an older backend)", {}],
+    ])("says nothing when it's %s", async (_case, over) => {
+      backend("POST", "/auth/telegram/miniapp", miniAppLogin(over));
+      const { signedIn, invalidate } = launch();
+      await signedIn();
+      await waitFor(() => expect(invalidate).toHaveBeenCalled());
+      expect(onWalletJoinError).not.toHaveBeenCalled();
+    });
+
+    it("says it once per page load, not again after a re-login", async () => {
+      const logins = backend("POST", "/auth/telegram/miniapp", () =>
+        miniAppLogin({ walletJoinError: "telegram_wallet_busy" })
+      );
+      // Real time keeps moving, so requests and waitFor still work
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const { signedIn, result } = launch();
+        await signedIn();
+        await waitFor(() => expect(onWalletJoinError).toHaveBeenCalledTimes(1));
+        // the session ends (401): a minute later it signs in again from the same initData
+        signOut();
+        await act(() => vi.advanceTimersByTimeAsync(61_000));
+        await waitFor(() => expect(logins).toHaveLength(2));
+        await waitFor(() => expect(result.current.status).toBe("authenticated"));
+        await act(() => vi.advanceTimersByTimeAsync(100));
+        expect(onWalletJoinError).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

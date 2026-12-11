@@ -12,6 +12,8 @@ import { SwipeClickGuard } from "@/components/swipe-click-guard";
 import { useBotWalletInit } from "@/hooks/useBotWalletInit";
 import { useToast } from "@/components/ui/toast";
 import { TELEGRAM_BOT_URL } from "@/lib/constants";
+import { walletJoinErrorMessage } from "@/lib/auth";
+import { CeyPassGate } from "@/components/auth/CeyPassGate";
 import ThemeProvider from "./theme";
 
 // Registers/refreshes the Telegram user on launch (and after the session
@@ -28,20 +30,26 @@ function RegisterUserOnLaunch() {
 function BotWalletOnLaunch() {
   const toast = useToast();
   const platform = usePlatform();
-  useBotWalletInit(() =>
-    toast({
-      title: "Get updates from the bot",
-      description: (
-        <button
-          type="button"
-          className="text-primary font-semibold underline"
-          onClick={() => platform.openTelegramLink(TELEGRAM_BOT_URL)}
-        >
-          Open the bot and press Start
-        </button>
-      ),
-      timeout: 15_000,
-    })
+  useBotWalletInit(
+    () =>
+      toast({
+        title: "Get updates from the bot",
+        description: (
+          <button
+            type="button"
+            className="text-primary font-semibold underline"
+            onClick={() => platform.openTelegramLink(TELEGRAM_BOT_URL)}
+          >
+            Open the bot and press Start
+          </button>
+        ),
+        timeout: 15_000,
+      }),
+    // The login couldn't join their Telegram wallet to their app wallet
+    (code) => {
+      const notice = walletJoinErrorMessage(code);
+      if (notice) toast({ ...notice, timeout: 15_000 });
+    }
   );
   return null;
 }
@@ -79,7 +87,8 @@ export default function Providers({ children }: { children: React.ReactNode }) {
           <ToastProvider>
             <BotWalletOnLaunch />
             <OfflineBanner />
-            {children}
+            {/* Mini App: replaces the app while CeyPass is required and not connected */}
+            <CeyPassGate>{children}</CeyPassGate>
             <ConfirmHost />
           </ToastProvider>
         </QueryClientProvider>

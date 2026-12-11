@@ -187,6 +187,29 @@ describe("PayoutAccountSection", () => {
       expect(removed).toHaveLength(1);
     });
 
+    it("says a CeyPass account is only removed from Bitcoin Deepa", async () => {
+      const platform = setPlatform(webPlatform());
+      const removed = backend(
+        "DELETE",
+        "/bank-accounts/acc_1",
+        () => new Response(null, { status: 204 })
+      );
+      const { user } = await open([account({ onCeyPass: true })]);
+
+      await user.click(screen.getByRole("button", { name: "Remove Bank of Ceylon •••• 6789" }));
+
+      expect(await screen.findByText("Removed from Bitcoin Deepa")).toBeTruthy();
+      expect(platform.confirm).toHaveBeenCalledExactlyOnceWith({
+        title: "Remove from Bitcoin Deepa?",
+        message:
+          "Bank of Ceylon •••• 6789 won't get payouts from Bitcoin Deepa any more. It stays on your Ceylon Cash account for your other apps, and you can use it here again later.",
+        confirmText: "Remove",
+        cancelText: "Keep it",
+        destructive: true,
+      });
+      expect(removed).toHaveLength(1);
+    });
+
     it("removes nothing when the member keeps it", async () => {
       setPlatform(webPlatform({ confirm: vi.fn(async () => false) }));
       const removed = backend("DELETE", "/bank-accounts/acc_1");

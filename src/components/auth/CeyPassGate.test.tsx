@@ -1,0 +1,245 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, screen, waitFor } from "@testing-library/react";
+import { stubLocation } from "@/test/dom";
+import { INIT_DATA, setPlatform, telegramPlatform, webPlatform } from "@/test/platform";
+import { renderScreen } from "@/test/render";
+import { backend, failWith, startBackend } from "@/test/server";
+import { sellOrder, walletSummary } from "@/test/fixtures";
+import { miniAppLogin, signInMiniApp, signOut } from "@/test/session";
+import fetchy from "@/lib/fetchy";
+import { ceyPassRequired, clearCeyPassGate, setCeyPassLogin } from "@/lib/ceypass-gate";
+import { TELEGRAM_BOT_URL } from "@/lib/constants";
+import { CeyPassGate } from "@/components/auth/CeyPassGate";
+
+vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+
+startBackend();
+
+const replaceState = vi.fn();
+let assign: ReturnType<typeof vi.fn>;
+
+function open(url = "/dashboard?tab=wallet") {
+  assign = stubLocation(url).assign;
+  vi.spyOn(window.history, "replaceState").mockImplementation(replaceState);
+  return renderScreen(
+    <CeyPassGate>
+      <p>The wallet</p>
+    </CeyPassGate>
+  );
+}
+
+/** GET /subscription/current: an active weekly plan */
+const PLAN = {
+  payhere_sub_id: "sub_1",
+  package_id: "pkg_w1",
+  package_name: "Shrimp Weekly",
+  frequency: "weekly",
+  dca_price: 1000,
+  subscription_start_date: "2026-10-01T04:30:00Z",
+  next_billing_date: "2026-12-03T04:30:00Z",
+  created_at: "2026-10-01T04:30:00Z",
+  updated_at: "2026-11-19T04:30:00Z",
+  is_active: true,
+};
+
+/** What a signed-in gated member's open routes answer (no plan, no sale, by default) */
+function account({
+  plan = null as typeof PLAN | null,
+  orders = [] as ReturnType<typeof sellOrder>[],
+} = {}) {
+  backend("GET", "/subscription/current", () =>
+    plan ? Response.json(plan) : Response.json({ message: "No subscription" }, { status: 404 })
+  );
+  backend("GET", "/transaction/dca-summary", walletSummary());
+  backend("GET", "/sell/orders", orders);
+}
+
+beforeEach(() => {
+  signOut();
+  account();
+  backend("GET", "/auth/ceypass", { enabled: true, required: true });
+  setPlatform(telegramPlatform());
+  act(() => clearCeyPassGate());
+  replaceState.mockReset();
+});
+
+describe("CeyPassGate", () => {
+  it("lets a connected member in", async () => {
+    act(() => setCeyPassLogin({ status: "connected" }));
+    open();
+    expect(await screen.findByText("The wallet")).toBeTruthy();
+  });
+
+  it("asks a member who must connect CeyPass to connect it, then goes to CeyPass", async () => {
+    const connects = backend("POST", "/auth/ceypass/connect", {
+      url: "https://api.test/auth/ceypass/miniapp-start?t=one-time",
+    });
+    act(() => setCeyPassLogin({ status: "connect_required" }));
+    const { user } = open();
+    await user.click(await screen.findByRole("button", { name: "Connect CeyPass" }));
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith("https://api.test/auth/ceypass/miniapp-start?t=one-time")
+    );
+    expect(connects[0].body).toEqual({ return_to: "/dashboard?tab=wallet", init_data: INIT_DATA });
+    expect(screen.queryByText("The wallet")).toBeNull();
+  });
+
+  it("always offers the bot chat", async () => {
+    const platform = setPlatform(telegramPlatform());
+    act(() => setCeyPassLogin({ status: "connect_required" }));
+    const { user } = open();
+    expect(await screen.findByText("You can still use Bitcoin Deepa in the bot chat")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Open the bot chat" }));
+    expect(platform.openTelegramLink).toHaveBeenCalledWith(TELEGRAM_BOT_URL);
+  });
+
+  it("shows why connecting failed", async () => {
+    backend("POST", "/auth/ceypass/connect", failWith(403, "Too old", "miniapp_reopen_required"));
+    act(() => setCeyPassLogin({ status: "connect_required" }));
+    const { user } = open();
+    await user.click(await screen.findByRole("button", { name: "Connect CeyPass" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Close and reopen the app, then try again."
+    );
+  });
+
+  it("changes nothing while the backend doesn't require CeyPass", async () => {
+    backend("GET", "/auth/ceypass", { enabled: true, required: false });
+    act(() => setCeyPassLogin({ status: "connect_required" }));
+    open();
+    expect(await screen.findByText("The wallet")).toBeTruthy();
+    // Still nothing once the backend answered
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.getByText("The wallet")).toBeTruthy();
+  });
+
+  it("shows when any call answers 403 ceypass_required (a reload reuses the session)", async () => {
+    backend("GET", "/user/me", failWith(403, "Connect CeyPass", "ceypass_required"));
+    open();
+    expect(screen.getByText("The wallet")).toBeTruthy();
+    await act(async () => {
+      await fetchy.get("/user/me").catch(() => {});
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Connect CeyPass to continue" })
+    ).toBeTruthy();
+  });
+
+  it("CeyPass unavailable: tries the launch check again and lets them in once it's back", async () => {
+    const logins = backend("POST", "/auth/telegram/miniapp", () =>
+      miniAppLogin({ ceypass: { status: "connected" } })
+    );
+    act(() => setCeyPassLogin({ status: "unavailable" }));
+    const { user } = open();
+    expect(
+      await screen.findByText("CeyPass is unavailable right now. Try again shortly.")
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("The wallet")).toBeTruthy();
+    expect(logins).toHaveLength(1);
+  });
+
+  it("a CeyPass used by another account: contact support", async () => {
+    act(() => setCeyPassLogin({ status: "conflict", code: "ceypass_in_use" }));
+    open();
+    expect(
+      await screen.findByRole("heading", { name: "This CeyPass is already in use" })
+    ).toBeTruthy();
+    expect(screen.getByText(/Contact support/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Connect CeyPass" })).toBeNull();
+  });
+
+  it("back from CeyPass connected: lets them in and drops the parameter", async () => {
+    act(() => ceyPassRequired());
+    open("/dashboard?tab=wallet&ceypass=connected");
+    expect(await screen.findByText("The wallet")).toBeTruthy();
+    expect(await screen.findByText("CeyPass connected")).toBeTruthy();
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/dashboard?tab=wallet");
+  });
+
+  it("back from CeyPass with an error: shows it on the gate", async () => {
+    act(() => ceyPassRequired());
+    open("/dashboard?tab=wallet&ceypass_error=ceypass_in_use");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "That CeyPass account is already used by another Bitcoin Deepa account."
+    );
+  });
+
+  it("never shows on the web", async () => {
+    setPlatform(webPlatform());
+    act(() => ceyPassRequired());
+    open();
+    expect(await screen.findByText("The wallet")).toBeTruthy();
+  });
+
+  describe("what a gated member can still do", () => {
+    beforeEach(async () => {
+      await signInMiniApp();
+      act(() => setCeyPassLogin({ status: "connect_required" }));
+    });
+
+    it("shows their balance, read-only", async () => {
+      open();
+      const panel = await screen.findByRole("region", { name: "Your account" });
+      expect(panel.textContent).toContain("50,000 sats");
+      expect(panel.textContent).toContain("රු. 15,000.00");
+      expect(screen.queryByRole("button", { name: "Cancel my plan" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Cancel my sale/ })).toBeNull();
+    });
+
+    it("cancels their plan after a confirm, so PayHere stops charging", async () => {
+      const platform = setPlatform(telegramPlatform());
+      account({ plan: PLAN });
+      const cancels = backend("POST", "/subscription/cancel", {});
+      const { user } = open();
+      await user.click(await screen.findByRole("button", { name: "Cancel my plan" }));
+      expect(platform.confirm).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Cancel plan?" })
+      );
+      await waitFor(() => expect(cancels).toHaveLength(1));
+      expect(await screen.findByText("Plan cancelled")).toBeTruthy();
+    });
+
+    it("keeps the plan when they don't confirm", async () => {
+      setPlatform(telegramPlatform({ confirm: vi.fn(async () => false) }));
+      account({ plan: PLAN });
+      const cancels = backend("POST", "/subscription/cancel", {});
+      const { user } = open();
+      await user.click(await screen.findByRole("button", { name: "Cancel my plan" }));
+      expect(cancels).toHaveLength(0);
+    });
+
+    it("offers no cancel for a plan that isn't active", async () => {
+      account({ plan: { ...PLAN, is_active: false } });
+      open();
+      await screen.findByRole("region", { name: "Your account" });
+      expect(screen.queryByRole("button", { name: "Cancel my plan" })).toBeNull();
+    });
+
+    it.each(["COLLECTING", "QUOTED"] as const)(
+      "cancels an unpaid sale (%s) after a confirm",
+      async (status) => {
+        account({ orders: [sellOrder({ status })] });
+        const cancels = backend("POST", "/sell/orders/ord_1/cancel", () =>
+          sellOrder({ status: "EXPIRED" })
+        );
+        const { user } = open();
+        await user.click(
+          await screen.findByRole("button", { name: "Cancel my sale of 100,000 sats" })
+        );
+        await waitFor(() => expect(cancels).toHaveLength(1));
+      }
+    );
+
+    it("offers nothing for a sale that's already done", async () => {
+      account({ orders: [sellOrder({ status: "COMPLETED" })] });
+      open();
+      await screen.findByRole("region", { name: "Your account" });
+      expect(screen.queryByRole("button", { name: /Cancel my sale/ })).toBeNull();
+    });
+  });
+});

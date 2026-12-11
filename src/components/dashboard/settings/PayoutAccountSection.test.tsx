@@ -6,6 +6,7 @@ import { setPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
 import { answer, backend, failWith, startBackend } from "@/test/server";
 import { signInWeb, signOut } from "@/test/session";
+import { userMe } from "@/test/fixtures";
 import { getAppLockSnapshot, unlockApp } from "@/lib/app-lock";
 import type { BankAccount } from "@/hooks/query/useBankAccounts";
 import { PayoutAccountSection } from "@/components/dashboard/settings/PayoutAccountSection";
@@ -393,6 +394,123 @@ describe("PayoutAccountSection", () => {
         (screen.getByRole("textbox", { name: "Account number" }) as HTMLInputElement).value
       ).toBe("");
       expect(screen.getByRole("button", { name: "Choose your bank" })).toBeTruthy();
+    });
+  });
+
+  describe("adding through CeyPass (members linked to it)", () => {
+    const linked = () => {
+      backend("GET", "/auth/ceypass", { enabled: true, kyc: true, bank_accounts: true });
+      backend("GET", "/user/me", userMe({ ceypass_link_id: "lnk_1" }));
+    };
+    const OPTION = {
+      ceypassId: "bac_1",
+      bankCode: 7010,
+      bankName: "Sampath Bank",
+      accountNumber: "4321",
+      accountName: "Nimal Silva",
+    };
+
+    it("sends them to add it on CeyPass, with no statement upload here", async () => {
+      linked();
+      backend("GET", "/bank-accounts/ceypass-options", []);
+      const session = backend("POST", "/bank-accounts/ceypass-session", {
+        url: "https://pass.test/bank/add?session=bls_1",
+      });
+      const location = stubLocation("/dashboard/profile");
+      const { user } = await open();
+      await user.click(screen.getByRole("button", { name: /Add bank account/ }));
+      const sheet = await screen.findByRole("dialog", { name: "Add bank account" });
+      expect(within(sheet).queryByRole("button", { name: "Upload statement" })).toBeNull();
+      expect(screen.getByText(/secure sign-in for Ceylon Cash/)).toBeTruthy();
+      await user.click(await screen.findByRole("button", { name: "Continue" }));
+      await waitFor(() =>
+        expect(location.assign).toHaveBeenCalledWith("https://pass.test/bank/add?session=bls_1")
+      );
+      expect(session[0].body).toEqual({ returnTo: "/dashboard/profile" });
+    });
+
+    it("offers an account already verified for another app, and uses it", async () => {
+      linked();
+      backend("GET", "/bank-accounts/ceypass-options", [OPTION]);
+      const used = backend("POST", "/bank-accounts/ceypass/bac_1", account({ onCeyPass: true }));
+      const { user } = await open();
+      await user.click(screen.getByRole("button", { name: /Add bank account/ }));
+      const row = await screen.findByRole("button", { name: /Sampath Bank/ });
+      expect(screen.getByText("•••• 4321 · Nimal Silva")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Add a new account" })).toBeTruthy();
+      await user.click(row);
+      await waitFor(() => expect(used.length).toBe(1));
+      expect(await screen.findByText("Bank account added")).toBeTruthy();
+    });
+
+    it("asks a member who connected before to allow bank accounts, then goes to CeyPass", async () => {
+      linked();
+      backend("GET", "/bank-accounts/ceypass-options", () =>
+        Response.json(
+          { code: "ceypass_consent_required", message: "Allow Bitcoin Deepa." },
+          { status: 409 }
+        )
+      );
+      const connect = backend("POST", "/auth/ceypass/connect", {
+        url: "https://pass.test/consent",
+      });
+      const location = stubLocation("/dashboard/profile");
+      const { user } = await open();
+      await user.click(screen.getByRole("button", { name: /Add bank account/ }));
+      await user.click(await screen.findByRole("button", { name: "Allow access" }));
+      await waitFor(() =>
+        expect(location.assign).toHaveBeenCalledWith("https://pass.test/consent")
+      );
+      expect(connect[0].body).toEqual({ return_to: "/dashboard/profile" });
+    });
+
+    it("switches to CeyPass when the backend refuses a statement upload for this member", async () => {
+      backend("GET", "/auth/ceypass", { enabled: false });
+      backend("POST", "/bank-accounts/statement-upload", () =>
+        Response.json(
+          { code: "ceypass_bank_required", message: "Add your bank account on CeyPass." },
+          { status: 409 }
+        )
+      );
+      backend("GET", "/bank-accounts/ceypass-options", []);
+      const { user } = await open();
+      await fillIn(user);
+      await submit(user);
+      expect(await screen.findByRole("button", { name: "Continue" })).toBeTruthy();
+      expect(screen.getByText(/secure sign-in for Ceylon Cash/)).toBeTruthy();
+    });
+
+    it("uses the statement form while the backend takes bank accounts only by statement", async () => {
+      // Sign-in with CeyPass on, its bank accounts not (no API key there)
+      backend("GET", "/auth/ceypass", { enabled: true });
+      backend("GET", "/user/me", userMe({ ceypass_link_id: "lnk_1" }));
+      const { user } = await open();
+      await user.click(screen.getByRole("button", { name: /Add bank account/ }));
+      expect(await screen.findByRole("button", { name: "Upload statement" })).toBeTruthy();
+    });
+
+    it("falls back to the statement form when CeyPass's bank routes say they're off", async () => {
+      linked();
+      backend("GET", "/bank-accounts/ceypass-options", () =>
+        Response.json(
+          { code: "ceypass_required", message: "Connect CeyPass first." },
+          { status: 409 }
+        )
+      );
+      const { user } = await open();
+      await user.click(screen.getByRole("button", { name: /Add bank account/ }));
+      expect(await screen.findByRole("button", { name: "Upload statement" })).toBeTruthy();
+      expect(screen.queryByText("Connect CeyPass first.")).toBeNull();
+    });
+
+    it("says once that the account was submitted when CeyPass sends them back", async () => {
+      linked();
+      stubLocation("/dashboard/profile?bank=submitted");
+      const replace = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+      await open();
+      expect(await screen.findByText("Bank account submitted")).toBeTruthy();
+      expect(replace).toHaveBeenCalledWith(null, "", "/dashboard/profile");
+      replace.mockRestore();
     });
   });
 });

@@ -25,6 +25,18 @@ export interface BankAccount {
   rejectionReason: string | null;
   createdAt: string;
   reviewedAt: string | null;
+  /** Added on CeyPass, which checks the statement (backends before it leave it out) */
+  onCeyPass?: boolean;
+}
+
+/** GET /bank-accounts/ceypass-options item: verified on CeyPass for another Ceylon Cash app */
+export interface CeyPassBankOption {
+  ceypassId: string;
+  bankCode: number;
+  bankName: string;
+  /** Last 4 digits */
+  accountNumber: string;
+  accountName: string;
 }
 
 interface StatementUpload {
@@ -104,6 +116,43 @@ export function useAddBankAccount() {
   });
 
   return { ...mutation, step };
+}
+
+export const ceyPassBankOptions = () =>
+  queryOptions({
+    queryKey: queryKeys.ceyPassBankOptions,
+    queryFn: () => fetchy.get<CeyPassBankOption[]>("/bank-accounts/ceypass-options"),
+    staleTime: 30_000,
+    retry: false,
+  });
+
+/** Accounts the member already verified for another Ceylon Cash app (members linked to CeyPass) */
+export function useCeyPassBankOptions(enabled: boolean) {
+  const isAuthed = useSession().status === "authenticated";
+  return useQuery({ ...ceyPassBankOptions(), enabled: isAuthed && enabled });
+}
+
+/**
+ * Members linked to CeyPass add a new account on CeyPass's own page (the
+ * statement goes there, never through us): the backend answers a one-time
+ * link and the app goes there. CeyPass sends them back to `returnTo` with
+ * ?bank=submitted or ?bank=cancelled (useBankReturnToast).
+ */
+export const useAddBankOnCeyPass = () =>
+  useMutation({
+    mutationFn: (returnTo: string) =>
+      fetchy.post<{ url: string }>("/bank-accounts/ceypass-session", { returnTo }),
+    onSuccess: ({ url }) => window.location.assign(url),
+  });
+
+/** Use an account verified on CeyPass for another app: verified here at once */
+export function useCeyPassBankAccount() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ceypassId: string) =>
+      fetchy.post<BankAccount>(`/bank-accounts/ceypass/${encodeURIComponent(ceypassId)}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.bankAccounts }),
+  });
 }
 
 export function useRemoveBankAccount() {

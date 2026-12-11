@@ -13,6 +13,7 @@ export const queryKeys = {
   ceyPassStatus: ["auth", "ceypass"] as const,
   banks: ["banks"] as const,
   bankAccounts: ["bank-accounts"] as const,
+  ceyPassBankOptions: ["bank-accounts", "ceypass-options"] as const,
   sellPrice: ["sell", "price"] as const,
   sellOrders: ["sell", "orders"] as const,
   sellOrder: (id: string) => ["sell", "orders", id] as const,

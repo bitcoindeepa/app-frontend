@@ -170,8 +170,8 @@ export function SettingsContent({
 }) {
   const router = useRouter();
   const { kind } = usePlatform();
-  // Connecting needs a web session (the backend refuses a Mini App one)
-  const ceyPassEnabled = useCeyPassEnabled(kind === "web");
+  // Shown on the web and in the Mini App (it connects in the webview there)
+  const ceyPassEnabled = useCeyPassEnabled();
   // Install shows only in a browser that can install (not Telegram, not once installed).
   const installKind = useInstallKind();
   const canInstall = kind === "web" && installKind !== null;

@@ -65,7 +65,7 @@ afterEach(() => {
 });
 
 describe("SettingsContent", () => {
-  it("offers to connect CeyPass on the web", async () => {
+  it("offers to connect CeyPass", async () => {
     await open();
     expect(await screen.findByText("CeyPass row")).toBeTruthy();
   });
@@ -205,8 +205,8 @@ describe("SettingsContent", () => {
 
       expect(screen.queryByRole("button", { name: "Log out" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Install the app" })).toBeNull();
-      // Connecting CeyPass needs a web session
-      expect(screen.queryByText("CeyPass row")).toBeNull();
+      // CeyPass connects from the Mini App too (in its webview)
+      expect(await screen.findByText("CeyPass row")).toBeTruthy();
 
       await user.click(screen.getByRole("button", { name: /Log out of all devices/ }));
       await waitFor(() => expect(everywhere).toHaveLength(1));

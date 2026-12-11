@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { stubLocation } from "@/test/dom";
 import { userMe, walletSummary } from "@/test/fixtures";
-import { setPlatform, webPlatform } from "@/test/platform";
+import { INIT_DATA, setPlatform, telegramPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
 import { signInWeb, signOut } from "@/test/session";
@@ -78,6 +78,7 @@ function member({
   username = "nimal" as string | null,
   plan = false,
   charges = [] as unknown[],
+  ceypassLinkId = null as string | null,
 } = {}) {
   backend(
     "GET",
@@ -87,7 +88,7 @@ function member({
   backend("GET", "/transaction/list", { transactions: charges, has_more: false });
   backend("GET", "/user/kyc/status", { status: kyc });
   backend("GET", "/bank-accounts", accounts);
-  backend("GET", "/user/me", userMe({ username }));
+  backend("GET", "/user/me", userMe({ username, ceypass_link_id: ceypassLinkId }));
   backend("GET", "/user/username/availability", { available: true, reason: null });
   backend("GET", "/subscription/current", () =>
     plan
@@ -117,13 +118,14 @@ async function open() {
 
 const balance = () => screen.getByRole("button", { name: /^Balance/ });
 const hero = () => balance().parentElement as HTMLElement;
+let assign: ReturnType<typeof stubLocation>["assign"];
 const step = (name: string) =>
   screen.getByRole("button", { name: new RegExp(`^${name}`) }) as HTMLButtonElement;
 
 beforeEach(async () => {
   signOut();
   setPlatform(webPlatform());
-  stubLocation("/dashboard");
+  assign = stubLocation("/dashboard").assign;
   localStorage.clear();
   router.push.mockReset();
   Object.values(sheets).forEach((spy) => spy.mockReset());
@@ -309,6 +311,69 @@ describe("the wallet", () => {
       await open();
       expect(await screen.findByText("Almost there, 1 to go")).toBeTruthy();
       expect(step("Add a bank account").disabled).toBe(true);
+    });
+  });
+
+  describe("confirming the email (CeyPass)", () => {
+    it("asks a member who isn't connected or verified, and goes to CeyPass", async () => {
+      backend("GET", "/auth/ceypass", { enabled: true, kyc: true });
+      member({ kyc: "NOT_STARTED" });
+      const seen = backend("POST", "/auth/ceypass/connect", { url: "https://pass.test/go" });
+      const { user } = await open();
+
+      expect(await screen.findByText("3 of 5 done")).toBeTruthy();
+      await user.click(step("Confirm your email"));
+      await waitFor(() => expect(assign).toHaveBeenCalledWith("https://pass.test/go"));
+      expect(seen[0].body).toEqual({ return_to: "/dashboard/profile" });
+    });
+
+    it("leaves it out for a member who is verified already", async () => {
+      backend("GET", "/auth/ceypass", { enabled: true, kyc: true });
+      member();
+      await open();
+      expect(await screen.findByText(/No active DCA plan/)).toBeTruthy();
+      expect(screen.queryByText(/to go/)).toBeNull();
+    });
+
+    it("leaves it out while verification isn't on CeyPass (sign-in only)", async () => {
+      backend("GET", "/auth/ceypass", { enabled: true, kyc: false });
+      member({ kyc: "NOT_STARTED" });
+      await open();
+      expect(await screen.findByRole("button", { name: /^Verify your identity/ })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /^Confirm your email/ })).toBeNull();
+    });
+
+    it("ticks it off once connected", async () => {
+      backend("GET", "/auth/ceypass", { enabled: true, kyc: true });
+      member({ username: null, ceypassLinkId: "lnk_1" });
+      await open();
+      expect(await screen.findByText("Almost there, 1 to go")).toBeTruthy();
+      expect(step("Confirm your email").disabled).toBe(true);
+    });
+
+    it("sends this launch's initData from the Mini App, and says to reopen when it's too old", async () => {
+      setPlatform(telegramPlatform());
+      backend("GET", "/auth/ceypass", { enabled: true, kyc: true });
+      member({ kyc: "NOT_STARTED" });
+      const seen = backend("POST", "/auth/ceypass/connect", () =>
+        Response.json({ code: "miniapp_reopen_required", message: "Reopen" }, { status: 403 })
+      );
+      const { user } = await open();
+      await user.click(await screen.findByRole("button", { name: /^Confirm your email/ }));
+      expect(await screen.findByText("Close and reopen the app, then try again.")).toBeTruthy();
+      expect(seen[0].body).toEqual({ return_to: "/dashboard/profile", init_data: INIT_DATA });
+    });
+
+    it("says why it couldn't connect", async () => {
+      backend("GET", "/auth/ceypass", { enabled: true, kyc: true });
+      member({ kyc: "NOT_STARTED" });
+      backend("POST", "/auth/ceypass/connect", () =>
+        Response.json({ code: "rate_limited", message: "Too many" }, { status: 429 })
+      );
+      const { user } = await open();
+      await user.click(await screen.findByRole("button", { name: /^Confirm your email/ }));
+      expect(await screen.findByText("Couldn't confirm your email")).toBeTruthy();
+      expect(assign).not.toHaveBeenCalled();
     });
   });
 

@@ -18,8 +18,8 @@ const RETURN_TO = "/dashboard/profile";
 /**
  * Connect CeyPass (the shared Ceylon Cash account) to this account, so
  * "Sign in with CeyPass" signs them in here instead of making a new account.
- * A full-page trip to CeyPass and back (web sessions only, unlocked); the
- * session stays as it is. It comes back with ?ceypass=connected or
+ * A full-page trip to CeyPass and back (on the web an unlocked session; in
+ * the Mini App within its webview); the session stays as it is. It comes back with ?ceypass=connected or
  * ?ceypass_error=<code>, shown once as a toast and then dropped from the
  * address. Once connected it can be disconnected, except by a member who
  * joined with CeyPass (no Telegram): it's their only way to sign in.

@@ -174,6 +174,62 @@ describe("the verification details page", () => {
       expect(startButton().disabled).toBe(false);
     });
 
+    it("asks a member without CeyPass to confirm their email, then goes there and back here", async () => {
+      backend("POST", "/user", { success: true });
+      backend("POST", "/user/kyc/initiate", () =>
+        Response.json(
+          { code: "ceypass_required", message: "Connect CeyPass to verify your identity." },
+          { status: 409 }
+        )
+      );
+      const connect = backend("POST", "/auth/ceypass/connect", { url: "https://pass.test/go" });
+      const { user } = await open();
+      await fillIn(user);
+
+      await user.click(startButton());
+
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain("Confirm your email first");
+      expect(alert.textContent).not.toContain("Verification error");
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+      await waitFor(() => expect(location.assign).toHaveBeenCalledWith("https://pass.test/go"));
+      expect(connect[0].body).toEqual({ return_to: "/verification/details" });
+    });
+
+    it("asks a member who connected before to allow verification, the same way", async () => {
+      backend("POST", "/user", { success: true });
+      backend("POST", "/user/kyc/initiate", () =>
+        Response.json(
+          { code: "ceypass_consent_required", message: "Allow Bitcoin Deepa on CeyPass." },
+          { status: 409 }
+        )
+      );
+      backend("POST", "/auth/ceypass/connect", { url: "https://pass.test/consent" });
+      const { user } = await open();
+      await fillIn(user);
+      await user.click(startButton());
+
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain("Allow identity verification");
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+      await waitFor(() =>
+        expect(location.assign).toHaveBeenCalledWith("https://pass.test/consent")
+      );
+    });
+
+    it("says how confirming the email went when CeyPass sends them back", async () => {
+      location = stubLocation("/verification/details?ceypass=connected");
+      await open();
+      expect(await screen.findByText("Email confirmed")).toBeTruthy();
+
+      location = stubLocation("/verification/details?ceypass_error=ceypass_in_use");
+      await open();
+      expect(await screen.findByText("Couldn't confirm your email")).toBeTruthy();
+      expect(
+        screen.getByText("That CeyPass account is already used by another Bitcoin Deepa account.")
+      ).toBeTruthy();
+    });
+
     it("stays on the page when the backend returns no link", async () => {
       backend("POST", "/user", { success: true });
       const started = backend("POST", "/user/kyc/initiate", { message: "Already verified" });

@@ -3,15 +3,20 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import fetchy from "@/lib/fetchy";
 import { queryKeys } from "@/lib/query-keys";
+import { usePlatform } from "@/platform";
 
 /**
- * Whether the backend has "Sign in with CeyPass" on (its CEYPASS_CLIENT_ID is
- * set): `GET /auth/ceypass` → `{ enabled }`. Public, so it works signed out.
+ * What CeyPass does on this backend: `GET /auth/ceypass` → `{ enabled, kyc }`.
+ * `enabled` = Sign in with CeyPass (its CEYPASS_CLIENT_ID is set); `kyc` =
+ * identity verification runs on CeyPass (its API key is set too; missing on
+ * an older backend). Public, so it works signed out.
  */
+export type CeyPassStatus = { enabled: boolean; kyc?: boolean };
+
 export const ceyPassStatusOptions = () =>
   queryOptions({
     queryKey: queryKeys.ceyPassStatus,
-    queryFn: () => fetchy.get<{ enabled: boolean }>("/auth/ceypass"),
+    queryFn: () => fetchy.get<CeyPassStatus>("/auth/ceypass"),
     staleTime: 1000 * 60 * 5,
     retry: false,
   });
@@ -26,19 +31,34 @@ export function useCeyPassEnabled(enabled = true) {
   return enabled && data?.enabled === true;
 }
 
+/** True only once the backend says identity verification runs on CeyPass */
+export function useCeyPassKyc() {
+  const { data } = useQuery(ceyPassStatusOptions());
+  return data?.enabled === true && data.kyc === true;
+}
+
 /**
- * Connect CeyPass to the signed-in member (Settings, web only). The backend
- * checks the session is unlocked (a 403 passkey_required locks the app, so
- * they unlock and tap again) and answers with CeyPass's consent page, which
- * sends them back to `returnTo` with ?ceypass=connected or
- * ?ceypass_error=<code> (ceyPassConnectMessage). The session stays as it is.
+ * Connect CeyPass to the signed-in member (Settings, and the wallet's Get
+ * started card). On the web the backend checks the session is unlocked (a 403
+ * passkey_required locks the app, so they unlock and tap again) and answers
+ * with CeyPass's consent page. In the Mini App it answers a one-time link to
+ * its own page, opened in this webview, which goes on to CeyPass. Either way
+ * CeyPass sends them back to `returnTo` with ?ceypass=connected or
+ * ?ceypass_error=<code> (ceyPassConnectMessage); the session stays as it is.
+ * The Mini App also sends this launch's initData: the backend won't connect on
+ * the session token alone (403 miniapp_reopen_required when it's too old).
  */
-export const useConnectCeyPass = () =>
-  useMutation({
+export function useConnectCeyPass() {
+  const initData = usePlatform().launch?.initDataRaw;
+  return useMutation({
     mutationFn: (returnTo: string) =>
-      fetchy.post<{ url: string }>("/auth/ceypass/connect", { return_to: returnTo }),
+      fetchy.post<{ url: string }>("/auth/ceypass/connect", {
+        return_to: returnTo,
+        ...(initData ? { init_data: initData } : {}),
+      }),
     onSuccess: ({ url }) => window.location.assign(url),
   });
+}
 
 /** Disconnect CeyPass (409 ceypass_only_sign_in when it's their only sign-in) */
 export function useDisconnectCeyPass() {

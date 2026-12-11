@@ -45,6 +45,13 @@ export interface MiniAppLoginResponse {
   canMessage: boolean | null;
   /** Their CeyPass link (missing on an older backend); see lib/ceypass-gate.ts */
   ceypass?: CeyPassLoginResult;
+  /**
+   * The bot's refusal code when joining this member's Telegram wallet to their
+   * app wallet failed (`telegram_wallet_busy`, `sender_not_allowed`, ...);
+   * null when it worked or there was nothing to join. Missing on an older
+   * backend (= null). See walletJoinErrorMessage.
+   */
+  walletJoinError?: string | null;
 }
 
 const MINIAPP_SESSION_KEY = "bitcoin-deepa-session";
@@ -318,6 +325,30 @@ export function loginErrorMessage(code: string | null): string | null {
     default:
       return "Couldn't sign you in. Please try again.";
   }
+}
+
+/**
+ * The Mini App's notice when the login couldn't join the member's Telegram
+ * wallet to their app wallet (login answer `walletJoinError`), or null when
+ * there's nothing to say. Only `telegram_wallet_busy` needs the member (a
+ * savings pot in the bot holds sats); the rest the backend retries at the
+ * next launch.
+ */
+export function walletJoinErrorMessage(
+  code: string | null | undefined
+): { title: string; description: string } | null {
+  if (!code) return null;
+  if (code === "telegram_wallet_busy") {
+    return {
+      title: "Finish linking your wallets",
+      description: "Withdraw your savings pot in the bot chat, then reopen the app.",
+    };
+  }
+  return {
+    title: "Your Telegram wallet isn't linked yet",
+    description:
+      "We couldn't link your Telegram wallet yet. We'll try again next time you open the app.",
+  };
 }
 
 // ---- "Returning user" flag (UX only, not a credential) ----

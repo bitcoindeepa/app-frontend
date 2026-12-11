@@ -492,3 +492,33 @@ describe("the returning-member flag", () => {
     expect(auth.getIsExistingUserFromStorage()).toBe(false);
   });
 });
+
+describe("walletJoinErrorMessage", () => {
+  it("asks a member whose savings pot blocks the join to withdraw it in the bot chat", async () => {
+    const auth = await loadAuth();
+    expect(auth.walletJoinErrorMessage("telegram_wallet_busy")).toEqual({
+      title: "Finish linking your wallets",
+      description: "Withdraw your savings pot in the bot chat, then reopen the app.",
+    });
+  });
+
+  it.each([
+    "sender_not_allowed",
+    "telegram_in_use",
+    "account_has_telegram",
+    "account_not_found",
+    "wallet_unavailable",
+    "unavailable",
+    "something_new",
+  ])("says it'll try again next time for %s", async (code) => {
+    const auth = await loadAuth();
+    expect(auth.walletJoinErrorMessage(code)?.description).toBe(
+      "We couldn't link your Telegram wallet yet. We'll try again next time you open the app."
+    );
+  });
+
+  it.each([null, undefined, ""])("says nothing for %j", async (code) => {
+    const auth = await loadAuth();
+    expect(auth.walletJoinErrorMessage(code)).toBeNull();
+  });
+});

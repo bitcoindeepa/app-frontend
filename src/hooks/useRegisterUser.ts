@@ -16,14 +16,17 @@ export const TELEGRAM_SIGN_IN_KEY = ["telegram-sign-in"] as const;
  */
 export type TelegramSignInResult =
   | { rejected: true }
-  | ({ rejected: false } & Pick<MiniAppLoginResponse, "walletLinked" | "canMessage">);
+  | ({ rejected: false } & Pick<MiniAppLoginResponse, "walletLinked" | "canMessage"> & {
+        walletJoinError: string | null;
+      });
 
 /** Exchanges the launch initData for a session; also tells the CeyPass gate what the login said */
 export async function signInWithTelegram(initDataRaw: string): Promise<TelegramSignInResult> {
   try {
-    const { walletLinked, canMessage, ceypass } = await loginWithMiniAppInitData(initDataRaw);
+    const { walletLinked, canMessage, ceypass, walletJoinError } =
+      await loginWithMiniAppInitData(initDataRaw);
     setCeyPassLogin(ceypass);
-    return { rejected: false, walletLinked, canMessage };
+    return { rejected: false, walletLinked, canMessage, walletJoinError: walletJoinError ?? null };
   } catch (error) {
     if (error instanceof MiniAppLoginError && error.rejected) return { rejected: true };
     throw error;

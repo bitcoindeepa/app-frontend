@@ -26,6 +26,11 @@ export interface UserMe {
   ceypass_link_id?: string | null;
   /** Their Telegram id; null for a member who joined with CeyPass (no Telegram) */
   telegram_id?: string | number | null;
+  /**
+   * Web only: "pending" asks a member without Telegram whether they already
+   * use Bitcoin Deepa in Telegram (TelegramQuestionSheet); null once answered
+   */
+  telegram_question?: "pending" | null;
 }
 
 export const userMeOptions = () =>
@@ -94,5 +99,23 @@ export function useClaimUsername() {
   return useMutation({
     mutationFn: (username: string) => fetchy.post<UserMe>("/user/username", { username }),
     onSuccess: (me) => queryClient.setQueryData(queryKeys.userMe, me),
+  });
+}
+
+/**
+ * Answer "Already use Bitcoin Deepa in Telegram?" (`POST /user/telegram-question`).
+ * The question closes at once and isn't asked again, whatever the backend answers.
+ */
+export function useAnswerTelegramQuestion() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (answer: "yes" | "no") =>
+      // keepalive: "Yes" also opens Telegram, which may leave the page
+      fetchy.post<void>("/user/telegram-question", { answer }, { keepalive: true }),
+    onMutate: () => {
+      queryClient.setQueryData<UserMe>(queryKeys.userMe, (me) =>
+        me ? { ...me, telegram_question: null } : me
+      );
+    },
   });
 }

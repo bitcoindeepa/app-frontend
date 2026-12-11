@@ -4,6 +4,14 @@ export const TELEGRAM_BOT_USERNAME =
 export const TELEGRAM_BOT_URL = `https://t.me/${TELEGRAM_BOT_USERNAME}`;
 
 /**
+ * "Sign in with Telegram" on the browser login screen. On unless
+ * NEXT_PUBLIC_TELEGRAM_BROWSER_LOGIN is "false" (then the web app signs in
+ * with CeyPass or a passkey only). The Mini App isn't affected.
+ */
+export const telegramBrowserLoginEnabled = (): boolean =>
+  process.env.NEXT_PUBLIC_TELEGRAM_BROWSER_LOGIN !== "false";
+
+/**
  * Short name of the bot's Mini App (BotFather > Bot Settings > Configure Mini
  * App). Links to it open the Mini App itself, not the bot chat.
  */

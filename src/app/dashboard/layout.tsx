@@ -11,6 +11,7 @@ import { useAuthGuard } from "@/hooks/useAuthGuard";
 import { useSession } from "@/hooks/useSession";
 import { useAppLock } from "@/hooks/useAppLock";
 import { PasskeyLock } from "@/components/passkey/PasskeyLock";
+import { TelegramQuestionSheet } from "@/components/dashboard/TelegramQuestionSheet";
 import WalletLoading from "./loading";
 import ActivityLoading from "./activity/loading";
 import NewsLoading from "./news/loading";
@@ -84,6 +85,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // Phone-width column, centered on a plain page on wider screens.
     <SheetsProvider>
       {appLocked && <PasskeyLock />}
+      {/* Web: "Already use Bitcoin Deepa in Telegram?", asked once */}
+      {!appLocked && status === "authenticated" && <TelegramQuestionSheet />}
       <div
         inert={appLocked}
         aria-hidden={appLocked || undefined}

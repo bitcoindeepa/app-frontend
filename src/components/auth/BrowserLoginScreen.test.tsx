@@ -69,6 +69,18 @@ describe("BrowserLoginScreen", () => {
       );
     });
 
+    it("is hidden when NEXT_PUBLIC_TELEGRAM_BROWSER_LOGIN is false; CeyPass and passkey stay", async () => {
+      vi.stubEnv("NEXT_PUBLIC_TELEGRAM_BROWSER_LOGIN", "false");
+      try {
+        open();
+        expect(await screen.findByRole("button", { name: "Sign in with CeyPass" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Sign in with Telegram" })).toBeNull();
+        expect(screen.getByRole("button", { name: /passkey/i })).toBeTruthy();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it("loads no Telegram script on the page", () => {
       open();
       expect(document.querySelector("script")).toBeNull();

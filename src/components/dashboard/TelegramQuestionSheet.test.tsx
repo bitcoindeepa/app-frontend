@@ -1,0 +1,67 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor } from "@testing-library/react";
+import { userMe } from "@/test/fixtures";
+import { setPlatform, telegramPlatform, webPlatform } from "@/test/platform";
+import { renderScreen } from "@/test/render";
+import { backend, startBackend } from "@/test/server";
+import { signInMiniApp, signInWeb, signOut } from "@/test/session";
+import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
+import { TelegramQuestionSheet } from "@/components/dashboard/TelegramQuestionSheet";
+
+vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+
+startBackend();
+
+const QUESTION = "Already use Bitcoin Deepa in Telegram?";
+
+beforeEach(async () => {
+  signOut();
+  setPlatform(webPlatform());
+  await signInWeb();
+});
+
+describe("TelegramQuestionSheet", () => {
+  it("asks a member the backend wants to ask; No answers once and closes it", async () => {
+    backend("GET", "/user/me", userMe({ telegram_id: null, telegram_question: "pending" }));
+    const answers = backend("POST", "/user/telegram-question", {});
+    const { user } = renderScreen(<TelegramQuestionSheet />);
+    expect(await screen.findByRole("heading", { name: QUESTION })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "No" }));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    expect(answers[0].body).toEqual({ answer: "no" });
+    await waitFor(() => expect(screen.queryByRole("heading", { name: QUESTION })).toBeNull());
+  });
+
+  it("Yes answers and opens the Mini App", async () => {
+    backend("GET", "/user/me", userMe({ telegram_id: null, telegram_question: "pending" }));
+    const answers = backend("POST", "/user/telegram-question", {});
+    const { user } = renderScreen(<TelegramQuestionSheet />);
+    const yes = await screen.findByRole("link", { name: "Yes, open Telegram" });
+    expect(yes.getAttribute("href")).toBe(TELEGRAM_MINI_APP_URL);
+
+    await user.click(yes);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    expect(answers[0].body).toEqual({ answer: "yes" });
+    await waitFor(() => expect(screen.queryByRole("heading", { name: QUESTION })).toBeNull());
+  });
+
+  it("doesn't ask once it's answered", async () => {
+    const me = backend("GET", "/user/me", userMe({ telegram_question: null }));
+    renderScreen(<TelegramQuestionSheet />);
+    await waitFor(() => expect(me).toHaveLength(1));
+    expect(screen.queryByRole("heading", { name: QUESTION })).toBeNull();
+  });
+
+  it("never asks inside Telegram", async () => {
+    signOut();
+    setPlatform(telegramPlatform());
+    await signInMiniApp();
+    const me = backend("GET", "/user/me", userMe({ telegram_question: "pending" }));
+    renderScreen(<TelegramQuestionSheet />);
+    await waitFor(() => expect(me).toHaveLength(1));
+    expect(screen.queryByRole("heading", { name: QUESTION })).toBeNull();
+  });
+});

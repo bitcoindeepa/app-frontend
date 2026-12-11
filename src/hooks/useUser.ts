@@ -10,7 +10,7 @@ import type { SessionUser } from "@/lib/auth";
 /**
  * Identity from Telegram's initData when available (in Telegram), falling
  * back to the backend session's user (outside Telegram, e.g. a browser
- * signed in with "Log In with Telegram"). Telegram's @username is never used:
+ * signed in with CeyPass). Telegram's @username is never used:
  * the app only shows the member's Bitcoin Deepa @username.
  */
 function getIdentity(telegramUser: TelegramUser | undefined, sessionUser: SessionUser | null) {

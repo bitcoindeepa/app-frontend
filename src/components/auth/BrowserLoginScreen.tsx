@@ -6,28 +6,23 @@ import { TelegramAppIcon } from "@/components/ui/app-icons";
 import { LandingShell, LogoStage } from "@/components/auth/LandingShell";
 import { UserProgress } from "@/components/auth/UserProgress";
 import { loginErrorMessage } from "@/lib/auth";
-import {
-  TELEGRAM_BOT_USERNAME,
-  TELEGRAM_MINI_APP_URL,
-  telegramBrowserLoginEnabled,
-} from "@/lib/constants";
+import { TELEGRAM_BOT_USERNAME, TELEGRAM_MINI_APP_URL } from "@/lib/constants";
 import { openMiniApp } from "@/lib/open-mini-app";
 import { usePlatform } from "@/platform";
-import TelegramLoginButton from "@/components/auth/TelegramLoginButton";
 import { PasskeyLoginButton } from "@/components/auth/PasskeyLoginButton";
 import { CeyPassLoginButton } from "@/components/auth/CeyPassLoginButton";
 import { useCeyPassEnabled } from "@/hooks/query/useCeyPass";
 import { InstallButton } from "@/pwa";
 
 /**
- * Shown when the app is opened outside Telegram (a plain browser tab).
- * "Log In with Telegram" (hidden when NEXT_PUBLIC_TELEGRAM_BROWSER_LOGIN is
- * "false": the web app is then CeyPass and passkey only) is a redirect through the backend (OIDC), which
- * comes back with a session cookie; useSession then moves the user on. A
- * failed login comes back here with ?login_error=<code>. "Sign in with
- * CeyPass" works the same way (CeyPassLoginButton, shown once the backend
- * says it's on). Members who added a passkey can sign in
- * with it instead (PasskeyLoginButton).
+ * Shown when the app is opened outside Telegram (a plain browser tab). The
+ * web signs in with CeyPass or a passkey only; Telegram sign-in lives in the
+ * Mini App ("Prefer Telegram?"). "Sign in with CeyPass" (CeyPassLoginButton,
+ * shown once the backend says it's on) is a redirect through the backend,
+ * which comes back with a session cookie; useSession then moves the user on.
+ * A failed login comes back here with ?login_error=<code> (an old Telegram
+ * sign-in link: telegram_web_login_removed). Members who added a passkey can
+ * sign in with it instead (PasskeyLoginButton).
  */
 export default function BrowserLoginScreen() {
   const { isMobileDevice } = usePlatform();
@@ -65,7 +60,6 @@ export default function BrowserLoginScreen() {
       </div>
 
       <div className="stagger mt-8 flex w-full flex-col gap-3">
-        {telegramBrowserLoginEnabled() && <TelegramLoginButton className="w-full" />}
         {ceyPassEnabled && <CeyPassLoginButton className="w-full" />}
         <PasskeyLoginButton onError={setPasskeyError} />
         {error && (

@@ -5,9 +5,9 @@ import type { CeyPassLoginResult } from "@/lib/ceypass-gate";
 /**
  * Client-side view of the backend session (BitcoinDeepa-DCA-BE user_session).
  *
- * - Web: the session is the backend's HttpOnly cookie, set by its
- *   "Log In with Telegram" redirect (/auth/telegram/start) and sent with
- *   credentials on our requests. JS never sees a token; GET /auth/me says
+ * - Web: the session is the backend's HttpOnly cookie, set by its "Sign in
+ *   with CeyPass" redirect (/auth/ceypass/start) or a passkey sign-in, and
+ *   sent with credentials on our requests. JS never sees a token; GET /auth/me says
  *   whether we're signed in.
  * - Mini App: initData is exchanged once at launch (POST
  *   /auth/telegram/miniapp) for a session token, kept in memory and
@@ -247,28 +247,9 @@ export async function logoutSession(all = false): Promise<void> {
 }
 
 /**
- * Start "Log In with Telegram": a full-page redirect to Telegram and back.
- * The page it returns to doesn't ask for the passkey (lib/app-lock.ts).
- */
-export function startWebLogin(returnTo?: string, referralCode?: string): void {
-  markLoginStarted();
-  window.location.assign(webLoginUrl(returnTo, referralCode));
-}
-
-/** Where the web login starts (a full-page redirect to Telegram and back) */
-export function webLoginUrl(returnTo?: string, referralCode?: string): string {
-  const params = new URLSearchParams();
-  if (returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")) {
-    params.set("return_to", returnTo);
-  }
-  if (referralCode) params.set("ref", referralCode);
-  const query = params.toString();
-  return `${API_BASE_URL}/auth/telegram/start${query ? `?${query}` : ""}`;
-}
-
-/**
- * Start "Sign in with CeyPass": a full-page redirect to CeyPass and back,
- * like the Telegram login (the page it returns to doesn't ask for the passkey).
+ * Start "Sign in with CeyPass": a full-page redirect to CeyPass and back (the
+ * page it returns to doesn't ask for the passkey). The web has no Telegram
+ * login: the Mini App signs in with its own initData.
  */
 export function startCeyPassLogin(returnTo?: string): void {
   markLoginStarted();
@@ -327,6 +308,9 @@ export function loginErrorMessage(code: string | null): string | null {
       return "That sign-in isn't available right now.";
     case "ceypass_unavailable":
       return "Sign in with CeyPass isn't available right now. Try again later.";
+    // An old "Sign in with Telegram" link: the web signs in with CeyPass now
+    case "telegram_web_login_removed":
+      return "Sign in with Telegram has moved. Sign in with CeyPass instead.";
     case "rate_limited":
       return "Too many attempts. Please wait a minute and try again.";
     case "signed_out":

@@ -10,8 +10,8 @@
  *   account change with the prompt on open turned off
  * Unlocking with a passkey (POST /passkey/unlock) unlocks both.
  *
- * Signing in doesn't ask for the passkey: the page a "Log In with Telegram"
- * redirect lands on starts unlocked (startWebLogin marks the login in
+ * Signing in doesn't ask for the passkey: the page a "Sign in with CeyPass"
+ * redirect lands on starts unlocked (startCeyPassLogin marks the login in
  * sessionStorage; this tab reads it once on load). The backend session stays
  * locked, so anything that needs the passkey (sends, sale payments, bank
  * accounts, passkey changes) still asks for it; the app locks again as usual
@@ -30,7 +30,7 @@ const LOGIN_KEY = "bitcoin-deepa-login-started";
 /** A login that started longer ago than this doesn't count (the backend's attempt lasts 10 min) */
 const LOGIN_MAX_AGE_MS = 10 * 60_000;
 
-/** "Log In with Telegram" is about to leave the page: the page it returns to starts unlocked */
+/** "Sign in with CeyPass" is about to leave the page: the page it returns to starts unlocked */
 export function markLoginStarted(): void {
   try {
     sessionStorage.setItem(LOGIN_KEY, String(Date.now()));

@@ -11,6 +11,7 @@ import { Icon } from "@/components/dashboard/settings/icons";
 import { useUser } from "@/hooks/useUser";
 import { useSession } from "@/hooks/useSession";
 import { useKycStatus } from "@/hooks/query/useKyc";
+import { useUserMe } from "@/hooks/query/useUserMe";
 import { haptic, usePlatform } from "@/platform";
 import { PushHeader } from "@/components/ui/back-button";
 import type { User } from "@/lib/types";
@@ -35,6 +36,13 @@ const STEPS: { mark: React.ReactNode; title: string; sub: string }[] = [
 const MOBILE_STEPS = [
   "Open Bitcoin Deepa on your phone, in Telegram or your mobile browser",
   "Sign in with the same Telegram account",
+  "Start the verification process from there",
+];
+
+/** For a member without Telegram (joined with CeyPass) */
+const MOBILE_STEPS_CEYPASS = [
+  "Open Bitcoin Deepa in your phone's browser",
+  "Sign in with CeyPass, the same account you use here",
   "Start the verification process from there",
 ];
 
@@ -91,6 +99,9 @@ export default function VerificationIntroPage() {
   const [showMobileWarning, setShowMobileWarning] = useState(false);
 
   const { data: kycData, refetch: refetchKycStatus } = useKycStatus();
+  // A member who joined with CeyPass has no Telegram to sign in with on their phone
+  const { data: me } = useUserMe();
+  const mobileSteps = me?.telegram_id === null ? MOBILE_STEPS_CEYPASS : MOBILE_STEPS;
 
   const status: VerificationStatus = kycData?.status ?? null;
   const verificationUrl = kycData?.url;
@@ -268,7 +279,7 @@ export default function VerificationIntroPage() {
           <div className="flex flex-col gap-3">
             <SectionLabel>How to verify on mobile</SectionLabel>
             <List>
-              {MOBILE_STEPS.map((step, index) => (
+              {mobileSteps.map((step, index) => (
                 <ListRow
                   key={step}
                   icon={<span className="text-link text-[15px] font-bold">{index + 1}</span>}

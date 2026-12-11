@@ -16,8 +16,11 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 startBackend();
 
 /** Opens the page for a member whose verification is in this state */
-async function open(kyc: { status: string; url?: string } | null) {
-  backend("GET", "/user/me", userMe());
+async function open(
+  kyc: { status: string; url?: string } | null,
+  me: Parameters<typeof userMe>[0] = {}
+) {
+  backend("GET", "/user/me", userMe(me));
   backend("GET", "/subscription/current", failWith(404, "No subscription"));
   const statuses = backend(
     "GET",
@@ -68,6 +71,22 @@ describe("the verification page", () => {
       await waitFor(() =>
         expect(screen.queryByRole("dialog", { name: "Use your phone" })).toBeNull()
       );
+    });
+
+    it("on a computer, tells a member with Telegram to sign in with it on their phone", async () => {
+      setPlatform(webPlatform({ isMobileDevice: false }));
+      const { user } = await open({ status: "NOT_STARTED" }, { telegram_id: "777" });
+      await user.click(await screen.findByRole("button", { name: "Start verification" }));
+      expect(await screen.findByText("Sign in with the same Telegram account")).toBeTruthy();
+    });
+
+    it("on a computer, tells a member without Telegram to sign in with CeyPass on their phone", async () => {
+      setPlatform(webPlatform({ isMobileDevice: false }));
+      const { user } = await open({ status: "NOT_STARTED" }, { telegram_id: null });
+      await user.click(await screen.findByRole("button", { name: "Start verification" }));
+      expect(await screen.findByText("Open Bitcoin Deepa in your phone's browser")).toBeTruthy();
+      expect(screen.getByText("Sign in with CeyPass, the same account you use here")).toBeTruthy();
+      expect(screen.queryByText("Sign in with the same Telegram account")).toBeNull();
     });
 
     it("counts Telegram on a phone as a phone", async () => {

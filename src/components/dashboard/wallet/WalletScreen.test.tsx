@@ -413,6 +413,9 @@ describe("the wallet", () => {
       // 12,000.00 bought 40,000 sats, plus 480.00 in fees
       expect(performance.textContent).toContain("රු. 12,000.00");
       expect(performance.textContent).toContain("+ රු. 480.00 fees");
+      // What it bought, in sats (no stray currency sign)
+      expect(performance.textContent).toContain("40K sats");
+      expect(performance.textContent).not.toContain("丰");
       // 40,000 sats are worth 12,000.00 at 30M: down by the fees
       expect(performance.textContent).toContain("−රු. 480.00 (−4%)");
       expect(performance.textContent).toContain("රු. 29.0M per BTC");
@@ -425,6 +428,7 @@ describe("the wallet", () => {
       const performance = screen.getByText("Performance").closest("section") as HTMLElement;
       expect(performance.textContent).toContain("No buys yet");
       expect(performance.textContent).not.toContain("රු. 0.00");
+      expect(performance.textContent).not.toMatch(/0\s*sats/);
     });
   });
 

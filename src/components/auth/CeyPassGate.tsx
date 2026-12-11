@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { BigEmoji, StatusScreen } from "@/components/auth/StatusScreen";
+import { GatedAccount } from "@/components/auth/GatedAccount";
 import { useToast } from "@/components/ui/toast";
 import { useConnectCeyPass, useCeyPassRequired } from "@/hooks/query/useCeyPass";
 import { signInWithTelegram } from "@/hooks/useRegisterUser";
@@ -28,7 +29,9 @@ const RETURN_PATH = "/dashboard";
  * Mini App only: while the backend requires CeyPass (lib/ceypass-gate.ts) and
  * this member hasn't connected it, a full-screen screen replaces the app:
  * connect it, try again (CeyPass unreachable), or contact support (that
- * CeyPass belongs to another account). The bot chat always stays open to them.
+ * CeyPass belongs to another account). The bot chat always stays open to them,
+ * and so do their balance and cancelling their plan or an unpaid sale
+ * (GatedAccount: the backend keeps those routes open for gated members).
  * Connecting comes back to the wallet with ?ceypass=connected (let them in) or
  * ?ceypass_error=<code> (shown on this screen). The web app is untouched.
  */
@@ -190,6 +193,7 @@ function GateScreen({
       title={title}
       actions={
         <>
+          <GatedAccount />
           {error && (
             <p role="alert" className="text-loss text-center text-[13px] font-semibold">
               {error}

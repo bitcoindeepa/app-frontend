@@ -5,13 +5,15 @@ import { stubLocation } from "@/test/dom";
 import { INIT_DATA, setPlatform, telegramPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
-import { miniAppLogin } from "@/test/session";
+import { sellOrder, walletSummary } from "@/test/fixtures";
+import { miniAppLogin, signInMiniApp, signOut } from "@/test/session";
 import fetchy from "@/lib/fetchy";
 import { ceyPassRequired, clearCeyPassGate, setCeyPassLogin } from "@/lib/ceypass-gate";
 import { TELEGRAM_BOT_URL } from "@/lib/constants";
 import { CeyPassGate } from "@/components/auth/CeyPassGate";
 
 vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 
 startBackend();
 
@@ -28,7 +30,35 @@ function open(url = "/dashboard?tab=wallet") {
   );
 }
 
+/** GET /subscription/current: an active weekly plan */
+const PLAN = {
+  payhere_sub_id: "sub_1",
+  package_id: "pkg_w1",
+  package_name: "Shrimp Weekly",
+  frequency: "weekly",
+  dca_price: 1000,
+  subscription_start_date: "2026-10-01T04:30:00Z",
+  next_billing_date: "2026-12-03T04:30:00Z",
+  created_at: "2026-10-01T04:30:00Z",
+  updated_at: "2026-11-19T04:30:00Z",
+  is_active: true,
+};
+
+/** What a signed-in gated member's open routes answer (no plan, no sale, by default) */
+function account({
+  plan = null as typeof PLAN | null,
+  orders = [] as ReturnType<typeof sellOrder>[],
+} = {}) {
+  backend("GET", "/subscription/current", () =>
+    plan ? Response.json(plan) : Response.json({ message: "No subscription" }, { status: 404 })
+  );
+  backend("GET", "/transaction/dca-summary", walletSummary());
+  backend("GET", "/sell/orders", orders);
+}
+
 beforeEach(() => {
+  signOut();
+  account();
   backend("GET", "/auth/ceypass", { enabled: true, required: true });
   setPlatform(telegramPlatform());
   act(() => clearCeyPassGate());
@@ -144,5 +174,72 @@ describe("CeyPassGate", () => {
     act(() => ceyPassRequired());
     open();
     expect(await screen.findByText("The wallet")).toBeTruthy();
+  });
+
+  describe("what a gated member can still do", () => {
+    beforeEach(async () => {
+      await signInMiniApp();
+      act(() => setCeyPassLogin({ status: "connect_required" }));
+    });
+
+    it("shows their balance, read-only", async () => {
+      open();
+      const panel = await screen.findByRole("region", { name: "Your account" });
+      expect(panel.textContent).toContain("50,000 sats");
+      expect(panel.textContent).toContain("රු. 15,000.00");
+      expect(screen.queryByRole("button", { name: "Cancel my plan" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Cancel my sale/ })).toBeNull();
+    });
+
+    it("cancels their plan after a confirm, so PayHere stops charging", async () => {
+      const platform = setPlatform(telegramPlatform());
+      account({ plan: PLAN });
+      const cancels = backend("POST", "/subscription/cancel", {});
+      const { user } = open();
+      await user.click(await screen.findByRole("button", { name: "Cancel my plan" }));
+      expect(platform.confirm).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Cancel plan?" })
+      );
+      await waitFor(() => expect(cancels).toHaveLength(1));
+      expect(await screen.findByText("Plan cancelled")).toBeTruthy();
+    });
+
+    it("keeps the plan when they don't confirm", async () => {
+      setPlatform(telegramPlatform({ confirm: vi.fn(async () => false) }));
+      account({ plan: PLAN });
+      const cancels = backend("POST", "/subscription/cancel", {});
+      const { user } = open();
+      await user.click(await screen.findByRole("button", { name: "Cancel my plan" }));
+      expect(cancels).toHaveLength(0);
+    });
+
+    it("offers no cancel for a plan that isn't active", async () => {
+      account({ plan: { ...PLAN, is_active: false } });
+      open();
+      await screen.findByRole("region", { name: "Your account" });
+      expect(screen.queryByRole("button", { name: "Cancel my plan" })).toBeNull();
+    });
+
+    it.each(["COLLECTING", "QUOTED"] as const)(
+      "cancels an unpaid sale (%s) after a confirm",
+      async (status) => {
+        account({ orders: [sellOrder({ status })] });
+        const cancels = backend("POST", "/sell/orders/ord_1/cancel", () =>
+          sellOrder({ status: "EXPIRED" })
+        );
+        const { user } = open();
+        await user.click(
+          await screen.findByRole("button", { name: "Cancel my sale of 100,000 sats" })
+        );
+        await waitFor(() => expect(cancels).toHaveLength(1));
+      }
+    );
+
+    it("offers nothing for a sale that's already done", async () => {
+      account({ orders: [sellOrder({ status: "COMPLETED" })] });
+      open();
+      await screen.findByRole("region", { name: "Your account" });
+      expect(screen.queryByRole("button", { name: /Cancel my sale/ })).toBeNull();
+    });
   });
 });

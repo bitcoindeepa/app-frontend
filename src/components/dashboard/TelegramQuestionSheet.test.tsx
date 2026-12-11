@@ -28,6 +28,9 @@ describe("TelegramQuestionSheet", () => {
     const answers = backend("POST", "/user/telegram-question", {});
     const { user } = renderScreen(<TelegramQuestionSheet />);
     expect(await screen.findByRole("heading", { name: QUESTION })).toBeTruthy();
+    // Links the two; promises no merge (that only happens when one side holds nothing)
+    expect(screen.getByText("Open Bitcoin Deepa in Telegram once to link the two.")).toBeTruthy();
+    expect(screen.queryByText(/wallet and plans/)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "No" }));
     await waitFor(() => expect(answers).toHaveLength(1));

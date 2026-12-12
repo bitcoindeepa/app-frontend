@@ -85,6 +85,29 @@ export function BitcoinDeepaAppIcon({
 }
 
 /**
+ * CeyPass's app icon (its iOS home-screen icon and maskable icon, copied from
+ * CeyPass into public/ceypass), shaped like `BitcoinDeepaAppIcon`.
+ */
+export function CeyPassAppIcon({ size = 40, className }: { size?: number; className?: string }) {
+  const shape = useIconShape();
+  return (
+    <Image
+      src={
+        shape === "squircle" ? "/ceypass/apple-touch-icon.png" : "/ceypass/icon-maskable-192.png"
+      }
+      alt=""
+      width={size}
+      height={size}
+      className={cn(
+        "shrink-0 object-cover shadow-[0_2px_8px_rgb(0_0_0/0.3)] ring-1 ring-white/10",
+        shape === "squircle" ? SQUIRCLE : "rounded-full",
+        className
+      )}
+    />
+  );
+}
+
+/**
  * The installed app's own icon (`BitcoinDeepaAppIcon`). A small badge says how it gets there: a download arrow (install dialog) or
  * a plus (iOS Add to Home Screen).
  */

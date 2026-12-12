@@ -86,6 +86,16 @@ describe("CeyPassGate", () => {
     expect(screen.queryByText("The wallet")).toBeNull();
   });
 
+  it("shows Bitcoin Deepa and CeyPass side by side on the connect screen", async () => {
+    act(() => setCeyPassLogin({ status: "connect_required" }));
+    open();
+    const art = await screen.findByTestId("ceypass-link-art");
+    const sources = [...art.querySelectorAll("img")].map((img) => img.getAttribute("src") ?? "");
+    expect(sources).toHaveLength(2);
+    expect(decodeURIComponent(sources[1])).toContain("/ceypass/");
+    expect(decodeURIComponent(sources[0])).not.toContain("/ceypass/");
+  });
+
   it("always offers the bot chat", async () => {
     const platform = setPlatform(telegramPlatform());
     act(() => setCeyPassLogin({ status: "connect_required" }));

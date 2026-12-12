@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeftRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BitcoinDeepaAppIcon, CeyPassAppIcon } from "@/components/ui/app-icons";
 import { BigEmoji, StatusScreen } from "@/components/auth/StatusScreen";
 import { GatedAccount } from "@/components/auth/GatedAccount";
 import { useToast } from "@/components/ui/toast";
@@ -137,10 +139,10 @@ function GateScreen({
 
   let title: string;
   let message: string;
-  let art: string;
+  let art: React.ReactNode;
   let action: React.ReactNode = null;
   if (reason === "unavailable") {
-    art = "/emoji/animated/microscope.webp";
+    art = <BigEmoji src="/emoji/animated/microscope.webp" />;
     title = "CeyPass is unavailable";
     message = "CeyPass is unavailable right now. Try again shortly.";
     action = (
@@ -156,14 +158,20 @@ function GateScreen({
       </Button>
     );
   } else if (reason === "conflict") {
-    art = "/emoji/animated/cross-mark.webp";
+    art = <BigEmoji src="/emoji/animated/cross-mark.webp" />;
     title = "This CeyPass is already in use";
     message =
       code === "ceypass_other_account"
         ? "Your Bitcoin Deepa account is connected to a different CeyPass account. Contact support in the bot chat and we'll sort it out."
         : "The CeyPass account for this Telegram account is already used by another Bitcoin Deepa account. Contact support in the bot chat and we'll sort it out.";
   } else {
-    art = "/emoji/animated/id-card.webp";
+    art = (
+      <div className="flex items-center gap-4 py-3" data-testid="ceypass-link-art" aria-hidden>
+        <BitcoinDeepaAppIcon size={64} />
+        <ArrowLeftRight className="text-ink3 size-8" strokeWidth={2} />
+        <CeyPassAppIcon size={64} />
+      </div>
+    );
     title = "Connect CeyPass to continue";
     message =
       "Bitcoin Deepa now uses CeyPass, your Ceylon Cash account, to keep your account safe. Connect it once to keep going.";
@@ -189,7 +197,7 @@ function GateScreen({
 
   return (
     <StatusScreen
-      art={<BigEmoji src={art} />}
+      art={art}
       title={title}
       actions={
         <>

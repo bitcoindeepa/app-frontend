@@ -6,15 +6,37 @@ import { Button } from "@/components/ui/button";
 import { useKycInitiate } from "@/hooks/query/useKyc";
 import { haptic } from "@/platform";
 import { PushHeader } from "@/components/ui/back-button";
-import { SectionLabel } from "@/components/ui/section";
+import { List, ListRow, SectionLabel } from "@/components/ui/section";
 import { Icon } from "@/components/dashboard/settings/icons";
 import { useConnectCeyPass } from "@/hooks/query/useCeyPass";
 import { FetchyError } from "@/lib/fetchy";
 import { ceyPassConnectMessage } from "@/lib/auth";
 import { useToast } from "@/components/ui/toast";
 
+/** What verifying takes: their name and address are read off the ID */
+const CHECKLIST: { icon: React.ReactNode; title: string; sub: string }[] = [
+  {
+    icon: <Icon name="user" className="text-link" />,
+    title: "Your NIC, driving licence or passport",
+    sub: "A photo of the front and back",
+  },
+  {
+    icon: <Icon name="eye" className="text-link" />,
+    title: "A quick selfie",
+    sub: "Good light, no hats or sunglasses",
+  },
+  {
+    icon: <Icon name="clock" className="text-link" />,
+    title: "About 2 minutes",
+    sub: "Your name and address are read from your ID",
+  },
+];
+
 /** CeyPass brings them back here to start verification again */
 const RETURN_TO = "/verification/details";
+
+/** Didit sends them back here (with ?kyc=done) once they finish */
+const KYC_RETURN_TO = "/verification";
 
 export default function VerificationDetailsPage() {
   const router = useRouter();
@@ -85,7 +107,7 @@ export default function VerificationDetailsPage() {
   const onStart = () => {
     haptic.impact("medium");
     kycInitiate.mutate(
-      {},
+      { returnTo: KYC_RETURN_TO },
       {
         onSuccess: (result) => {
           if (result.url) window.location.href = result.url;
@@ -100,12 +122,16 @@ export default function VerificationDetailsPage() {
   return (
     <div className="bg-background min-h-app flex w-full flex-col">
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-3">
-        <PushHeader title="Your details" onBack={() => router.push("/verification")} />
-        <div className="flex flex-col gap-1">
-          <SectionLabel as="h2">Before we start</SectionLabel>
-          <p className="text-ink3 text-[13px] leading-4">
-            You&apos;ll verify on CeyPass, the secure sign-in for Ceylon Cash. Your name and address
-            are read from your ID, and you can change your details there any time.
+        <PushHeader title="Verify your identity" onBack={() => router.push("/verification")} />
+        <div className="flex flex-col gap-2">
+          <SectionLabel as="h2">What you&apos;ll need</SectionLabel>
+          <List className="stagger">
+            {CHECKLIST.map((item) => (
+              <ListRow key={item.title} icon={item.icon} title={item.title} subtitle={item.sub} />
+            ))}
+          </List>
+          <p className="text-ink3 px-1 text-[12px] leading-4">
+            You&apos;ll verify on CeyPass. Your verified ID then works across Ceylon Cash apps.
           </p>
         </div>
 

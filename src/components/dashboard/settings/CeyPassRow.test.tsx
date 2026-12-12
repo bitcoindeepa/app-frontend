@@ -60,10 +60,12 @@ describe("CeyPassRow", () => {
   });
 
   it("links a connected member to CeyPass, with no way to disconnect", async () => {
-    backend("GET", "/auth/ceypass", { enabled: true, manage_url: "https://pass.test" });
+    backend("GET", "/auth/ceypass", { enabled: true, manage_url: "https://pass.test/profile" });
     const { user } = open("/dashboard/profile", userMe({ ceypass_link_id: "lnk_abcdefgh12" }));
-    await user.click(await screen.findByRole("button", { name: "Manage in CeyPass" }));
-    expect(usePlatform().openLink).toHaveBeenCalledExactlyOnceWith("https://pass.test");
+    // A short label: a long one clipped on a narrow phone
+    await user.click(await screen.findByRole("button", { name: "Manage" }));
+    expect(usePlatform().openLink).toHaveBeenCalledExactlyOnceWith("https://pass.test/profile");
+    expect(screen.getByText("Your details and bank accounts")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
   });

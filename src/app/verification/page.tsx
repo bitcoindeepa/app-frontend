@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, BadgeDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { useKycStatus } from "@/hooks/query/useKyc";
 import { useUserMe } from "@/hooks/query/useUserMe";
 import { haptic, usePlatform } from "@/platform";
 import { PushHeader } from "@/components/ui/back-button";
+import { useToast } from "@/components/ui/toast";
 import type { User } from "@/lib/types";
 
 type VerificationStatus = NonNullable<User["kycStatus"]> | null;
@@ -77,6 +78,65 @@ const STATUS_CONTENT: Partial<
   },
 };
 
+/** Back from verifying: how often, and how long, to ask for the result */
+export const KYC_CHECK_EVERY_MS = 3_000;
+export const KYC_CHECK_FOR_MS = 60_000;
+
+/** Still no result: verification hasn't finished on CeyPass's side yet */
+const PENDING: VerificationStatus[] = [null, "NOT_STARTED", "IN_PROGRESS"];
+
+/**
+ * Back from Didit (`?kyc=done`, taken off the URL): asks for the result every
+ * few seconds until it's in, for a minute at most. "checking" while it asks,
+ * "waiting" once the minute is up with no result, else "idle". `onApproved`
+ * runs once if the result it was waiting for is an approval.
+ */
+function useResultCheck(
+  status: VerificationStatus,
+  refetch: () => unknown,
+  onApproved: () => void
+) {
+  const [back, setBack] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+  const handled = useRef(false);
+  useEffect(() => {
+    if (handled.current) return;
+    handled.current = true;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("kyc") !== "done") return;
+    url.searchParams.delete("kyc");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    // After the first render, so the server's render and the first client one agree
+    const later = setTimeout(() => setBack(true), 0);
+    return () => clearTimeout(later);
+  }, []);
+
+  const pending = PENDING.includes(status);
+  const checking = back && pending && !timedOut;
+  useEffect(() => {
+    if (!checking) return;
+    const every = setInterval(() => void refetch(), KYC_CHECK_EVERY_MS);
+    const giveUp = setTimeout(() => setTimedOut(true), KYC_CHECK_FOR_MS);
+    return () => {
+      clearInterval(every);
+      clearTimeout(giveUp);
+    };
+    // refetch is stable; restarting on it would reset the minute
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checking]);
+
+  const announced = useRef(false);
+  useEffect(() => {
+    if (back && status === "APPROVED" && !announced.current) {
+      announced.current = true;
+      onApproved();
+    }
+  }, [back, status, onApproved]);
+
+  if (checking) return "checking";
+  return back && pending ? "waiting" : "idle";
+}
+
 const SHOW_STEPS_FOR: VerificationStatus[] = [
   null,
   "NOT_STARTED",
@@ -98,12 +158,25 @@ export default function VerificationIntroPage() {
   const isMobile = platform.isMobileDevice;
   const [showMobileWarning, setShowMobileWarning] = useState(false);
 
-  const { data: kycData } = useKycStatus();
+  const { data: kycData, refetch: refetchKyc } = useKycStatus();
+  const toast = useToast();
   // A member who joined with CeyPass has no Telegram to sign in with on their phone
   const { data: me } = useUserMe();
   const mobileSteps = me?.telegram_id === null ? MOBILE_STEPS_CEYPASS : MOBILE_STEPS;
 
   const status: VerificationStatus = kycData?.status ?? null;
+  const announceVerified = useCallback(
+    () =>
+      toast({
+        type: "success",
+        title: "Verification complete",
+        description: "You can buy and sell now.",
+      }),
+    [toast]
+  );
+  const resultCheck = useResultCheck(status, refetchKyc, announceVerified);
+  const checking = resultCheck === "checking";
+  const waiting = resultCheck === "waiting";
 
   useEffect(() => {
     if (status === "APPROVED") {
@@ -124,7 +197,7 @@ export default function VerificationIntroPage() {
   };
 
   const content = status ? STATUS_CONTENT[status] : undefined;
-  const showSteps = SHOW_STEPS_FOR.includes(status);
+  const showSteps = SHOW_STEPS_FOR.includes(status) && !checking && !waiting;
   const isRetry =
     status === "DECLINED" ||
     status === "EXPIRED" ||
@@ -172,7 +245,28 @@ export default function VerificationIntroPage() {
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-3">
         <PushHeader title="Verify identity" onBack={() => router.push("/dashboard")} />
 
-        {status === "APPROVED" ? (
+        {checking ? (
+          <div
+            role="status"
+            className="stagger flex flex-col items-center gap-2 px-6 pt-6 text-center"
+          >
+            <BigEmoji src="/emoji/animated/microscope.webp" />
+            <h2 className="mt-1 text-[24px] leading-7">Checking your verification…</h2>
+            <p className="text-ink2 text-[14px] leading-5">This takes a few seconds.</p>
+          </div>
+        ) : waiting ? (
+          <div
+            role="status"
+            className="stagger flex flex-col items-center gap-2 px-6 pt-6 text-center"
+          >
+            <BigEmoji src="/emoji/animated/microscope.webp" />
+            <h2 className="mt-1 text-[24px] leading-7">Almost there</h2>
+            <p className="text-ink2 text-[14px] leading-5">
+              We&apos;re still waiting for the result. We&apos;ll update this page when it&apos;s
+              ready.
+            </p>
+          </div>
+        ) : status === "APPROVED" ? (
           <div className="stagger flex flex-col items-center gap-2 px-6 pt-6 text-center">
             <SuccessCheck />
             <h2 className="text-[24px] leading-7">You&apos;re verified</h2>
@@ -224,9 +318,11 @@ export default function VerificationIntroPage() {
           </div>
         )}
 
-        <div className="bg-background sticky bottom-0 mt-auto pt-3 pb-[calc(16px+env(safe-area-inset-bottom))]">
-          {action}
-        </div>
+        {!checking && (
+          <div className="bg-background sticky bottom-0 mt-auto pt-3 pb-[calc(16px+env(safe-area-inset-bottom))]">
+            {action}
+          </div>
+        )}
       </div>
 
       <Sheet

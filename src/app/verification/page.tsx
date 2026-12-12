@@ -19,7 +19,7 @@ import type { User } from "@/lib/types";
 type VerificationStatus = NonNullable<User["kycStatus"]> | null;
 
 const STEPS: { mark: React.ReactNode; title: string; sub: string }[] = [
-  { mark: "1", title: "Your details", sub: "Name, contact details and address" },
+  { mark: "1", title: "Confirm your email", sub: "Once, on CeyPass, the Ceylon Cash sign-in" },
   {
     mark: "2",
     title: "Your NIC, passport or driving licence",
@@ -98,13 +98,12 @@ export default function VerificationIntroPage() {
   const isMobile = platform.isMobileDevice;
   const [showMobileWarning, setShowMobileWarning] = useState(false);
 
-  const { data: kycData, refetch: refetchKycStatus } = useKycStatus();
+  const { data: kycData } = useKycStatus();
   // A member who joined with CeyPass has no Telegram to sign in with on their phone
   const { data: me } = useUserMe();
   const mobileSteps = me?.telegram_id === null ? MOBILE_STEPS_CEYPASS : MOBILE_STEPS;
 
   const status: VerificationStatus = kycData?.status ?? null;
-  const verificationUrl = kycData?.url;
 
   useEffect(() => {
     if (status === "APPROVED") {
@@ -122,18 +121,6 @@ export default function VerificationIntroPage() {
     }
 
     router.push("/verification/details");
-  };
-
-  const continueVerification = () => {
-    haptic.impact("medium");
-    if (!isMobile) {
-      setShowMobileWarning(true);
-      return;
-    }
-
-    if (verificationUrl) {
-      platform.openLink(verificationUrl);
-    }
   };
 
   const content = status ? STATUS_CONTENT[status] : undefined;
@@ -157,20 +144,9 @@ export default function VerificationIntroPage() {
       </Button>
     );
   } else if (status === "IN_PROGRESS") {
-    action = (
-      <Button
-        onClick={
-          verificationUrl
-            ? continueVerification
-            : () => {
-                haptic.impact("medium");
-                refetchKycStatus();
-              }
-        }
-      >
-        {verificationUrl ? "Continue verification" : "Check verification status"}
-      </Button>
-    );
+    // Verification runs on CeyPass only: starting again resumes their
+    // unfinished session there
+    action = <Button onClick={initiateVerification}>Continue verification</Button>;
   } else if (status === "IN_REVIEW") {
     action = (
       <Button

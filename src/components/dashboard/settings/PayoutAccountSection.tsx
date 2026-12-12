@@ -11,7 +11,12 @@ import {
   useBankReturnToast,
 } from "@/components/dashboard/profile/AddBankAccountSheet";
 import { BANK_STATUS_BADGE } from "@/components/dashboard/profile/bank-status";
-import { useBankAccounts, useRemoveBankAccount } from "@/hooks/query/useBankAccounts";
+import {
+  type BankAccount,
+  useBankAccounts,
+  useChoosePayoutAccount,
+  useRemoveBankAccount,
+} from "@/hooks/query/useBankAccounts";
 import { useKycStatus } from "@/hooks/query/useKyc";
 import { FetchyError } from "@/lib/fetchy";
 import { queryKeys } from "@/lib/query-keys";
@@ -30,8 +35,9 @@ export function PayoutAccountSection() {
   const [adding, setAdding] = useState(false);
   const platform = usePlatform();
   const { data: kyc, isLoading: kycLoading } = useKycStatus();
-  const { current, isLoading } = useBankAccounts();
+  const { data: accounts, current, isLoading, picker } = useBankAccounts();
   const remove = useRemoveBankAccount();
+  const choose = useChoosePayoutAccount();
   const queryClient = useQueryClient();
   // Back from adding it on CeyPass
   useBankReturnToast(
@@ -92,6 +98,31 @@ export function PayoutAccountSection() {
     />
   );
 
+  const onChoose = (account: BankAccount) => {
+    if (!account.ceypassId || choose.isPending) return;
+    haptic.impact("medium");
+    choose.mutate(account.ceypassId, {
+      onSuccess: () => {
+        haptic.notify("success");
+        toast({
+          type: "success",
+          title: "Payout account changed",
+          description: `Sales now pay ${account.bankName} ${account.accountNumber}.`,
+        });
+      },
+      onError: (err) => {
+        // A locked app shows the passkey lock instead (they tap again)
+        if (err instanceof FetchyError && err.code === "passkey_required") return;
+        haptic.notify("error");
+        toast({
+          type: "error",
+          title: "Couldn't change the payout account",
+          description: err.message,
+        });
+      },
+    });
+  };
+
   let rows: React.ReactNode;
   let note: React.ReactNode = null;
 
@@ -115,6 +146,57 @@ export function PayoutAccountSection() {
       />
     );
     note = "Once you're verified, add the bank account you want to get paid to.";
+  } else if (picker) {
+    // Their accounts on CeyPass: tap a verified one to be paid there
+    const chosen = current?.chosen ? current : null;
+    rows = (
+      <>
+        {(accounts ?? []).map((account) => {
+          const badge = account.chosen
+            ? { variant: "active" as const, label: "Payouts" }
+            : account.status === "VERIFIED"
+              ? null
+              : BANK_STATUS_BADGE[account.status];
+          return (
+            <ListRow
+              key={account.id}
+              className={account.selectable || account.chosen ? undefined : "opacity-70"}
+              onClick={
+                account.selectable && !account.chosen && !choose.isPending
+                  ? () => onChoose(account)
+                  : undefined
+              }
+              icon={<Icon name="bank" className="text-ink2" />}
+              title={
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate">{account.bankName}</span>
+                  {badge && <Badge variant={badge.variant}>{badge.label}</Badge>}
+                </span>
+              }
+              subtitle={`${account.accountNumber} · ${account.accountName}`}
+              after={
+                account.selectable && !account.chosen ? (
+                  <span className="text-link text-[14px] font-semibold">Use</span>
+                ) : undefined
+              }
+            />
+          );
+        })}
+        {addRow("Add account", "On CeyPass, with a bank statement")}
+      </>
+    );
+    note = chosen?.fellBack ? (
+      <span className="text-loss">
+        The account you chose is no longer available on CeyPass, so sales now pay {chosen.bankName}{" "}
+        {chosen.accountNumber}.
+      </span>
+    ) : chosen ? (
+      NOTE.VERIFIED
+    ) : current?.status === "PENDING_REVIEW" ? (
+      "CeyPass is checking your statement against your ID. This usually takes a few hours."
+    ) : (
+      "Add the bank account you want to get paid to."
+    );
   } else if (!current) {
     rows = addRow("Add bank account", "Get LKR when you sell sats");
   } else {

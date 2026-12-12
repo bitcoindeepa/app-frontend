@@ -6,15 +6,9 @@ import { Lock } from "lucide-react";
 import { Bone } from "@/components/ui/bone";
 import { Button } from "@/components/ui/button";
 import { Emoji } from "@/components/ui/emoji";
-import { List, ListRow, SectionLabel } from "@/components/ui/section";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
-import { Icon } from "@/components/dashboard/settings/icons";
-import {
-  useAddBankOnCeyPass,
-  useCeyPassBankAccount,
-  useCeyPassBankOptions,
-} from "@/hooks/query/useBankAccounts";
+import { useAddBankOnCeyPass } from "@/hooks/query/useBankAccounts";
 import { ceyPassStatusOptions, useConnectCeyPass } from "@/hooks/query/useCeyPass";
 import { ceyPassConnectMessage } from "@/lib/auth";
 import { useUserMe } from "@/hooks/query/useUserMe";
@@ -29,7 +23,7 @@ type Props = { open: boolean; onOpenChange: (open: boolean) => void };
 
 /**
  * Add a payout account. A member linked to CeyPass adds it on CeyPass's own
- * page (or uses one already verified there for another app); anyone else
+ * page (accounts already there are in the payout picker); anyone else
  * uploads a statement here for our review.
  */
 export function AddBankAccountSheet(props: Props) {
@@ -83,24 +77,10 @@ function CeyPassBankAccountSheet({
   onStatementRequired,
 }: Props & { onStatementRequired: () => void }) {
   const toast = useToast();
-  const options = useCeyPassBankOptions(open);
   const addNew = useAddBankOnCeyPass();
-  const useExisting = useCeyPassBankAccount();
   const connect = useConnectCeyPass();
-  const [askConsent, setAskConsent] = useState(false);
-  const consent = askConsent || needsConsent(options.error);
-  const busy =
-    addNew.isPending ||
-    addNew.isSuccess ||
-    useExisting.isPending ||
-    connect.isPending ||
-    connect.isSuccess;
-
-  // The backend can't take it on CeyPass after all: the statement form instead
-  const optionsOff = ceyPassOff(options.error);
-  useEffect(() => {
-    if (optionsOff) onStatementRequired();
-  }, [optionsOff, onStatementRequired]);
+  const [consent, setAskConsent] = useState(false);
+  const busy = addNew.isPending || addNew.isSuccess || connect.isPending || connect.isSuccess;
 
   const failed = (title: string) => (e: Error) => {
     if (ceyPassOff(e)) {
@@ -122,18 +102,6 @@ function CeyPassBankAccountSheet({
     addNew.mutate(BANK_RETURN_TO, { onError: failed("Couldn't add a bank account") });
   };
 
-  const use = (ceypassId: string) => {
-    haptic.impact("medium");
-    useExisting.mutate(ceypassId, {
-      onSuccess: () => {
-        haptic.notify("success");
-        toast({ type: "success", title: "Bank account added" });
-        onOpenChange(false);
-      },
-      onError: failed("Couldn't use this account"),
-    });
-  };
-
   const allow = () => {
     haptic.impact("medium");
     connect.mutate(BANK_RETURN_TO, {
@@ -148,8 +116,6 @@ function CeyPassBankAccountSheet({
       },
     });
   };
-
-  const existing = options.data ?? [];
 
   return (
     <Sheet
@@ -170,7 +136,7 @@ function CeyPassBankAccountSheet({
             </Button>
           ) : (
             <Button onClick={goAdd} loading={addNew.isPending || addNew.isSuccess} disabled={busy}>
-              {existing.length > 0 ? "Add a new account" : "Continue"}
+              Continue
             </Button>
           )}
           <p className="text-ink3 flex items-start justify-center gap-1.5 text-center text-[12px] leading-4">
@@ -190,28 +156,6 @@ function CeyPassBankAccountSheet({
               : "Add the account you want your rupees paid to, with a recent bank statement. It's checked against your ID before any payout."}
           </p>
         </div>
-        {options.isLoading ? (
-          <Bone className="h-14 w-full rounded-xl" />
-        ) : existing.length > 0 ? (
-          <div className="flex flex-col gap-2">
-            <SectionLabel>Already verified</SectionLabel>
-            <List>
-              {existing.map((o) => (
-                <ListRow
-                  key={o.ceypassId}
-                  onClick={busy ? undefined : () => use(o.ceypassId)}
-                  icon={<Icon name="bank" className="text-ink2" />}
-                  title={o.bankName}
-                  subtitle={`•••• ${o.accountNumber} · ${o.accountName}`}
-                  after={<span className="text-link text-[14px] font-semibold">Use</span>}
-                />
-              ))}
-            </List>
-            <p className="text-ink3 text-[12px] leading-4">
-              Verified for another Ceylon Cash app. Use it here with no new statement.
-            </p>
-          </div>
-        ) : null}
       </div>
     </Sheet>
   );

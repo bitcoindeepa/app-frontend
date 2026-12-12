@@ -532,6 +532,21 @@ describe("Sell", () => {
       await waitFor(() => expect(sheets.openAddBank).toHaveBeenCalledTimes(1));
     });
 
+    it("sells to the account picked on CeyPass, and says when payouts moved to the default", async () => {
+      member({
+        accounts: [
+          { ...bank(), id: "bac_1", ceypassId: "bac_1", chosen: true, fellBack: true },
+          { ...bank(), id: "bac_2", ceypassId: "bac_2", bankName: "Sampath Bank" },
+        ],
+      });
+      const { user } = await open("sell");
+      expect(
+        await screen.findByText(/no longer available on CeyPass, so this sale pays Bank of Ceylon/)
+      ).toBeTruthy();
+      await user.type(sellField(), "100000");
+      expect(reviewButton().disabled).toBe(false);
+    });
+
     it("blocks while the bank account is in review, with nothing to do but wait", async () => {
       member({ accounts: [bank("PENDING_REVIEW")] });
       const { user } = await open("sell");

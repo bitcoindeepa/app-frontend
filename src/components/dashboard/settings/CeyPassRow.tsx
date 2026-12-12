@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ListRow } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
-import { useConnectCeyPass, useDisconnectCeyPass } from "@/hooks/query/useCeyPass";
+import { useCeyPassManageUrl, useConnectCeyPass } from "@/hooks/query/useCeyPass";
 import { useUserMe } from "@/hooks/query/useUserMe";
 import { ceyPassConnectMessage } from "@/lib/auth";
 import { FetchyError } from "@/lib/fetchy";
@@ -21,15 +21,15 @@ const RETURN_TO = "/dashboard/profile";
  * A full-page trip to CeyPass and back (on the web an unlocked session; in
  * the Mini App within its webview); the session stays as it is. It comes back with ?ceypass=connected or
  * ?ceypass_error=<code>, shown once as a toast and then dropped from the
- * address. Once connected it can be disconnected, except by a member who
- * joined with CeyPass (no Telegram): it's their only way to sign in.
+ * address. Once connected it stays connected: CeyPass holds their details,
+ * verification and bank accounts, so the row only links to CeyPass's own site.
  */
 export function CeyPassRow() {
   const { data: me } = useUserMe();
   const toast = useToast();
   const platform = usePlatform();
   const connect = useConnectCeyPass();
-  const disconnect = useDisconnectCeyPass();
+  const manageUrl = useCeyPassManageUrl();
   // Once per page load, whatever re-renders
   const handled = useRef(false);
 
@@ -68,49 +68,31 @@ export function CeyPassRow() {
     });
   };
 
-  const disconnectCeyPass = async () => {
-    const confirmed = await platform.confirm({
-      title: "Disconnect CeyPass?",
-      message:
-        "You'll sign in with Telegram or a passkey instead, and you'll be logged out on your other devices.",
-      confirmText: "Disconnect",
-      destructive: true,
-    });
-    if (!confirmed) return;
-    disconnect.mutate(undefined, {
-      onSuccess: () => {
-        haptic.notify("success");
-        toast({ title: "CeyPass disconnected" });
-      },
-      onError: failed("Couldn't disconnect CeyPass"),
-    });
-  };
-
   const connected = !!me?.ceypass_link_id;
-  // A member who joined with CeyPass has no Telegram: it's their only sign-in
-  const onlySignIn = me?.telegram_id === null;
   return (
     <ListRow
       icon={<Icon name="link" className="text-ink2" />}
       title="CeyPass"
       subtitle={
         connected
-          ? "Connected: signs you in with your Ceylon Cash account"
+          ? "Connected: your details and bank accounts live in CeyPass"
           : "Use your Ceylon Cash account to sign in"
       }
       after={
         !me ? null : connected ? (
-          onlySignIn ? (
-            <Badge variant="active">Connected</Badge>
-          ) : (
+          manageUrl ? (
             <Button
               size="sm"
               variant="secondary"
-              disabled={disconnect.isPending}
-              onClick={() => void disconnectCeyPass()}
+              onClick={() => {
+                haptic.impact("light");
+                platform.openLink(manageUrl);
+              }}
             >
-              Disconnect
+              Manage in CeyPass
             </Button>
+          ) : (
+            <Badge variant="active">Connected</Badge>
           )
         ) : (
           <Button

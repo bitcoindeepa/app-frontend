@@ -14,6 +14,15 @@ its notes. Keep unreleased work under `## [Unreleased]
 - **Change plan without cancelling first.** "Change plan" now opens the plan picker. The member picks a new plan and
   pays for it in one checkout (`switch: true`); the old plan keeps running until that first payment goes through, so
   an abandoned checkout no longer leaves them without a plan. Needs the backend's plan-switch release.
+- **Reward portfolio performance chart, redesigned.** One rupee axis with Value and Invested; the Bitcoin price line
+  and its second axis are gone. Values and gain/loss read out above the chart (today, or the day under your finger)
+  instead of a tooltip over the lines. Each day is valued at that day's buy price and the line ends today at the
+  current price. Invested is a step line. The range switch shows only once there's more than 3 months of history.
+
+### Fixed
+
+- The portfolio chart showed real amounts in its axis and tooltip while balances were hidden. They now show `****`
+  and the axis labels are hidden.
 
 ## [2.2.0] - 2026-11-26
 

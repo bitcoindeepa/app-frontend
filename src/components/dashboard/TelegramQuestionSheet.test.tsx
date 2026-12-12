@@ -8,6 +8,7 @@ import { backend, startBackend } from "@/test/server";
 import { signInMiniApp, signInWeb, signOut } from "@/test/session";
 import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
 import { TelegramQuestionSheet } from "@/components/dashboard/TelegramQuestionSheet";
+import { telegramStep } from "@/lib/telegram-step";
 
 vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
@@ -17,6 +18,7 @@ startBackend();
 const QUESTION = "Already use Bitcoin Deepa in Telegram?";
 
 beforeEach(async () => {
+  window.localStorage.clear();
   signOut();
   setPlatform(webPlatform());
   await signInWeb();
@@ -36,6 +38,8 @@ describe("TelegramQuestionSheet", () => {
     await waitFor(() => expect(answers).toHaveLength(1));
     expect(answers[0].body).toEqual({ answer: "no" });
     await waitFor(() => expect(screen.queryByRole("heading", { name: QUESTION })).toBeNull());
+    // and the wallet's Telegram step goes too
+    expect(telegramStep.saidNo("user_1")).toBe(true);
   });
 
   it("Yes answers and opens the Mini App", async () => {
@@ -48,6 +52,8 @@ describe("TelegramQuestionSheet", () => {
     await user.click(yes);
     await waitFor(() => expect(answers).toHaveLength(1));
     expect(answers[0].body).toEqual({ answer: "yes" });
+    // Yes keeps the wallet's Telegram step until they link
+    expect(telegramStep.saidNo("user_1")).toBe(false);
     await waitFor(() => expect(screen.queryByRole("heading", { name: QUESTION })).toBeNull());
   });
 

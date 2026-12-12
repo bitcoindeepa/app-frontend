@@ -9,6 +9,7 @@ import { useAnswerTelegramQuestion, useUserMe } from "@/hooks/query/useUserMe";
 import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
 import { openMiniApp } from "@/lib/open-mini-app";
 import { haptic, usePlatform } from "@/platform";
+import { telegramStep } from "@/lib/telegram-step";
 
 /**
  * Web only: a member the backend wants to ask (`GET /user/me`
@@ -19,6 +20,8 @@ import { haptic, usePlatform } from "@/platform";
  * sorts it out), so the copy promises a link, not a merge. Either answer goes to the backend and the question never shows again.
  * A tap outside doesn't close it (it's easy to miss the question that way);
  * the close button or a swipe does, and it asks again next visit.
+ * The wallet's "Link your Telegram wallet" step stays until they link, so
+ * closing this (or "Yes") doesn't lose it; "No" hides both.
  */
 export function TelegramQuestionSheet() {
   const platform = usePlatform();
@@ -53,6 +56,8 @@ export function TelegramQuestionSheet() {
             variant="secondary"
             onClick={() => {
               haptic.impact("light");
+              // Also hides the "Link your Telegram wallet" step on the wallet
+              telegramStep.markNo(me.id);
               answer.mutate("no");
             }}
           >

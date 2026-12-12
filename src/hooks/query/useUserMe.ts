@@ -28,7 +28,7 @@ export interface UserMe {
   telegram_id?: string | number | null;
   /**
    * Web only: "pending" asks a member without Telegram whether they already
-   * use Bitcoin Deepa in Telegram (TelegramQuestionSheet); null once answered
+   * use Bitcoin Deepa in Telegram (TelegramQuestionSheet, and the Get started step); null once answered or linked
    */
   telegram_question?: "pending" | null;
 }

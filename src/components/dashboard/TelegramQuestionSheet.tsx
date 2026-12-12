@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { ArrowLeftRight } from "lucide-react";
@@ -21,13 +21,20 @@ import { telegramStep } from "@/lib/telegram-step";
  * A tap outside doesn't close it (it's easy to miss the question that way);
  * the close button or a swipe does, and it asks again next visit.
  * The wallet's "Link your Telegram wallet" step stays until they link, so
- * closing this (or "Yes") doesn't lose it; "No" hides both.
+ * closing this (or "Yes") doesn't lose it; "No" hides both. Showing this
+ * marks the member as asked on this device, so the step appears even when
+ * they answer here before the wallet's card has loaded, or on another page.
  */
 export function TelegramQuestionSheet() {
   const platform = usePlatform();
   const { data: me } = useUserMe();
   const answer = useAnswerTelegramQuestion();
   const [dismissed, setDismissed] = useState(false);
+  const showing = platform.kind === "web" && me?.telegram_question === "pending";
+  const memberId = me?.id;
+  useEffect(() => {
+    if (showing && memberId) telegramStep.markAsked(memberId);
+  }, [showing, memberId]);
   if (platform.kind !== "web" || me?.telegram_question !== "pending") return null;
 
   return (

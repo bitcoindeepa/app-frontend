@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
-import { BigEmoji } from "@/components/auth/StatusScreen";
+import { ArrowLeftRight } from "lucide-react";
+import { BitcoinDeepaAppIcon, TelegramAppIcon } from "@/components/ui/app-icons";
 import { useAnswerTelegramQuestion, useUserMe } from "@/hooks/query/useUserMe";
 import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
 import { openMiniApp } from "@/lib/open-mini-app";
@@ -15,8 +16,9 @@ import { haptic, usePlatform } from "@/platform";
  * may also have a Telegram account here) is asked once whether they already
  * use Bitcoin Deepa in Telegram. Opening the Mini App once links the two (the
  * backend only merges them when one side holds nothing; otherwise support
- * sorts it out), so the copy promises a link, not a merge. Either answer goes to the backend and the question never shows again;
- * closing the sheet without answering hides it until the next visit.
+ * sorts it out), so the copy promises a link, not a merge. Either answer goes to the backend and the question never shows again.
+ * A tap outside doesn't close it (it's easy to miss the question that way);
+ * the close button or a swipe does, and it asks again next visit.
  */
 export function TelegramQuestionSheet() {
   const platform = usePlatform();
@@ -31,6 +33,7 @@ export function TelegramQuestionSheet() {
       // Closing without answering: ask again next visit
       onOpenChange={(next) => setDismissed(!next)}
       title="Telegram"
+      keepOpenOnOutsidePress
       footer={
         <div className="flex flex-col gap-2">
           <a
@@ -59,7 +62,11 @@ export function TelegramQuestionSheet() {
       }
     >
       <div className="flex flex-col items-center gap-2 px-6 pt-1 pb-2 text-center">
-        <BigEmoji src="/emoji/animated/id-card.webp" />
+        <div className="flex items-center gap-4 py-3" aria-hidden>
+          <TelegramAppIcon size={64} />
+          <ArrowLeftRight className="text-ink3 size-8" strokeWidth={2} />
+          <BitcoinDeepaAppIcon size={64} />
+        </div>
         <h2 className="mt-1 text-[20px] leading-6">Already use Bitcoin Deepa in Telegram?</h2>
         <p className="text-ink2 text-[14px] leading-5">
           Open Bitcoin Deepa in Telegram once to link the two.

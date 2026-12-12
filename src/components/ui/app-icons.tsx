@@ -56,11 +56,36 @@ export function TelegramAppIcon({ size = 40, className }: { size?: number; class
 }
 
 /**
- * The installed app's own icon, as the home screen will show it: the iOS
+ * Bitcoin Deepa's own app icon, as the home screen shows it: the iOS
  * home-screen icon (apple-touch-icon, see layout.tsx) as a rounded square on
  * iPhone/iPad, the manifest's maskable icon (manifest.ts) cut to a circle on
  * Android. Same files the system uses, so a new app icon shows up here too.
- * A small badge says how it gets there: a download arrow (install dialog) or
+ */
+export function BitcoinDeepaAppIcon({
+  size = 40,
+  className,
+}: {
+  size?: number;
+  className?: string;
+}) {
+  const shape = useIconShape();
+  return (
+    <Image
+      src={shape === "squircle" ? "/apple-touch-icon.png" : "/icons/icon-maskable-192.png"}
+      alt=""
+      width={size}
+      height={size}
+      className={cn(
+        "shrink-0 object-cover shadow-[0_2px_8px_rgb(248_147_26/0.3)] ring-1 ring-black/5",
+        shape === "squircle" ? SQUIRCLE : "rounded-full",
+        className
+      )}
+    />
+  );
+}
+
+/**
+ * The installed app's own icon (`BitcoinDeepaAppIcon`). A small badge says how it gets there: a download arrow (install dialog) or
  * a plus (iOS Add to Home Screen).
  */
 export function InstallAppIcon({
@@ -72,20 +97,10 @@ export function InstallAppIcon({
   badge: "download" | "add";
   className?: string;
 }) {
-  const shape = useIconShape();
   const BadgeIcon = badge === "add" ? Plus : Download;
   return (
     <span className={cn("relative shrink-0", className)} style={{ width: size, height: size }}>
-      <Image
-        src={shape === "squircle" ? "/apple-touch-icon.png" : "/icons/icon-maskable-192.png"}
-        alt=""
-        width={size}
-        height={size}
-        className={cn(
-          "size-full object-cover shadow-[0_2px_8px_rgb(248_147_26/0.3)] ring-1 ring-black/5",
-          shape === "squircle" ? SQUIRCLE : "rounded-full"
-        )}
-      />
+      <BitcoinDeepaAppIcon size={size} className="size-full" />
       <span className="bg-primary text-primary-foreground ring-card absolute -right-1 -bottom-1 flex size-[18px] items-center justify-center rounded-full ring-2">
         <BadgeIcon size={11} strokeWidth={3} aria-hidden />
       </span>

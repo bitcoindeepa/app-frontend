@@ -74,9 +74,7 @@ export function CeyPassRow() {
       icon={<Icon name="link" className="text-ink2" />}
       title="CeyPass"
       subtitle={
-        connected
-          ? "Connected: your details and bank accounts live in CeyPass"
-          : "Use your Ceylon Cash account to sign in"
+        connected ? "Your details and bank accounts" : "Use your Ceylon Cash account to sign in"
       }
       after={
         !me ? null : connected ? (
@@ -89,7 +87,7 @@ export function CeyPassRow() {
                 platform.openLink(manageUrl);
               }}
             >
-              Manage in CeyPass
+              Manage
             </Button>
           ) : (
             <Badge variant="active">Connected</Badge>

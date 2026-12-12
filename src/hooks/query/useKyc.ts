@@ -27,8 +27,11 @@ export function useKycStatus() {
   return useQuery({ ...kycStatusOptions(), enabled: isAuthed });
 }
 
-/** Nothing to send: CeyPass reads the details off their ID */
-type KycInitiatePayload = Record<string, never>;
+/**
+ * No details to send (CeyPass reads them off their ID): only where to come
+ * back to once they finish (`?kyc=done` is added)
+ */
+type KycInitiatePayload = { returnTo?: string };
 
 interface KycInitiateResponse {
   url?: string;

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import { stubLocation } from "@/test/dom";
 import { userMe } from "@/test/fixtures";
@@ -7,7 +7,10 @@ import { setPlatform, telegramPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
 import { signInWeb, signOut } from "@/test/session";
-import VerificationIntroPage from "@/app/verification/page";
+import VerificationIntroPage, {
+  KYC_CHECK_EVERY_MS,
+  KYC_CHECK_FOR_MS,
+} from "@/app/verification/page";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
@@ -177,6 +180,92 @@ describe("the verification page", () => {
       await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith("/dashboard/plans"), {
         timeout: 3000,
       });
+    });
+  });
+
+  describe("back from verifying (?kyc=done)", () => {
+    let replaced: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      stubLocation("/verification?kyc=done");
+      replaced = vi.spyOn(window.history, "replaceState");
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      replaced.mockRestore();
+    });
+
+    /** Answers each status read in turn, the last one from then on */
+    const answers = (...statuses: string[]) => {
+      let read = 0;
+      return () => ({ status: statuses[Math.min(read++, statuses.length - 1)] });
+    };
+
+    it("takes ?kyc=done off the URL and checks until the result is in", async () => {
+      backend("GET", "/user/me", userMe());
+      backend("GET", "/subscription/current", failWith(404, "No subscription"));
+      const reads = backend(
+        "GET",
+        "/user/kyc/status",
+        answers("IN_PROGRESS", "IN_PROGRESS", "APPROVED")
+      );
+      renderScreen(<VerificationIntroPage />);
+
+      expect(await screen.findByText("Checking your verification…")).toBeTruthy();
+      expect(replaced).toHaveBeenCalledWith(null, "", "/verification");
+      expect(screen.queryByRole("button", { name: /verification/i })).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(KYC_CHECK_EVERY_MS * 2);
+      expect(await screen.findByRole("heading", { name: "You're verified" })).toBeTruthy();
+      expect(await screen.findByText("You can buy and sell now.")).toBeTruthy();
+      expect(reads.length).toBeGreaterThanOrEqual(3);
+
+      // The result is in: no more reads
+      const after = reads.length;
+      await vi.advanceTimersByTimeAsync(KYC_CHECK_EVERY_MS * 3);
+      expect(reads.length).toBe(after);
+    });
+
+    it("shows the review state when the result is a review", async () => {
+      backend("GET", "/user/me", userMe());
+      backend("GET", "/subscription/current", failWith(404, "No subscription"));
+      backend("GET", "/user/kyc/status", answers("IN_PROGRESS", "IN_REVIEW"));
+      renderScreen(<VerificationIntroPage />);
+
+      await screen.findByText("Checking your verification…");
+      await vi.advanceTimersByTimeAsync(KYC_CHECK_EVERY_MS);
+      expect(
+        await screen.findByRole("heading", { name: "We're reviewing your documents" })
+      ).toBeTruthy();
+    });
+
+    it("stops asking after a minute and says the result is still on its way", async () => {
+      backend("GET", "/user/me", userMe());
+      backend("GET", "/subscription/current", failWith(404, "No subscription"));
+      const reads = backend("GET", "/user/kyc/status", answers("IN_PROGRESS"));
+      renderScreen(<VerificationIntroPage />);
+
+      await screen.findByText("Checking your verification…");
+      await vi.advanceTimersByTimeAsync(KYC_CHECK_FOR_MS + KYC_CHECK_EVERY_MS);
+      expect(
+        await screen.findByText(
+          "We're still waiting for the result. We'll update this page when it's ready."
+        )
+      ).toBeTruthy();
+      // They can still pick it up again on CeyPass
+      expect(screen.getByRole("button", { name: "Continue verification" })).toBeTruthy();
+
+      const after = reads.length;
+      await vi.advanceTimersByTimeAsync(KYC_CHECK_EVERY_MS * 3);
+      expect(reads.length).toBe(after);
+    });
+
+    it("without ?kyc=done, shows the page as usual and reads once", async () => {
+      stubLocation("/verification");
+      const { statuses } = await open({ status: "IN_PROGRESS" });
+      expect(screen.queryByText("Checking your verification…")).toBeNull();
+      await vi.advanceTimersByTimeAsync(KYC_CHECK_EVERY_MS * 3);
+      expect(statuses).toHaveLength(1);
     });
   });
 

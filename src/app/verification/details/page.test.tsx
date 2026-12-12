@@ -32,6 +32,16 @@ beforeEach(async () => {
 });
 
 describe("the verification details page", () => {
+  it("says what verifying takes, under a title that says what this is", () => {
+    open();
+    expect(screen.getByText("Verify your identity")).toBeTruthy();
+    expect(screen.queryByText("Your details")).toBeNull();
+    expect(screen.getByText("Your NIC, driving licence or passport")).toBeTruthy();
+    expect(screen.getByText("A quick selfie")).toBeTruthy();
+    expect(screen.getByText("About 2 minutes")).toBeTruthy();
+    expect(screen.getByText(/works across Ceylon Cash apps/)).toBeTruthy();
+  });
+
   it("asks for no details: CeyPass reads them off the ID", () => {
     open();
     expect(screen.queryAllByRole("textbox")).toHaveLength(0);
@@ -48,7 +58,8 @@ describe("the verification details page", () => {
       await user.click(startButton());
 
       await waitFor(() => expect(location.href).toBe("https://pass.test/verify/abc"));
-      expect(started[0].body).toEqual({});
+      // Didit sends them back to the verification page, which waits for the result
+      expect(started[0].body).toEqual({ returnTo: "/verification" });
     });
 
     it("shows the reason when the verification can't be started, and can be tried again", async () => {

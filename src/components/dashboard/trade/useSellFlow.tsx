@@ -262,6 +262,12 @@ export function useSellFlow({ kyc, close, open }: FlowArgs): FlowView {
             }
           />
         )}
+        {!kycGate && !bankGate && verified?.fellBack && (
+          <GateNotice
+            title="Payout account changed"
+            text={`The account you chose is no longer available on CeyPass, so this sale pays ${bankLabel}.`}
+          />
+        )}
         <DualAmount
           id="sell"
           onSubmit={onContinue}

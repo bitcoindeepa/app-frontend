@@ -59,21 +59,17 @@ describe("CeyPassRow", () => {
     expect(screen.queryByText("Couldn't connect CeyPass")).toBeNull();
   });
 
-  it("disconnects after asking", async () => {
+  it("links a connected member to CeyPass, with no way to disconnect", async () => {
+    backend("GET", "/auth/ceypass", { enabled: true, manage_url: "https://pass.test" });
     const { user } = open("/dashboard/profile", userMe({ ceypass_link_id: "lnk_abcdefgh12" }));
-    const seen = backend("DELETE", "/auth/ceypass", () => {
-      // The profile read again afterwards no longer has it
-      backend("GET", "/user/me", userMe({ ceypass_link_id: null }));
-      return new Response(null, { status: 204 });
-    });
-    await user.click(await screen.findByRole("button", { name: "Disconnect" }));
-    expect(await screen.findByText("CeyPass disconnected")).toBeTruthy();
-    expect(seen).toHaveLength(1);
-    expect(usePlatform().confirm).toHaveBeenCalledOnce();
-    expect(await screen.findByRole("button", { name: "Connect" })).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "Manage in CeyPass" }));
+    expect(usePlatform().openLink).toHaveBeenCalledExactlyOnceWith("https://pass.test");
+    expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
   });
 
-  it("can't disconnect a member who joined with CeyPass", async () => {
+  it("says Connected when the backend doesn't give CeyPass's address", async () => {
+    backend("GET", "/auth/ceypass", { enabled: true });
     open(
       "/dashboard/profile",
       userMe({

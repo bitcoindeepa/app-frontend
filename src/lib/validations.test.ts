@@ -3,7 +3,9 @@ import {
   STATEMENT_MAX_BYTES,
   bankAccountSchema,
   buyAmountSchema,
-  createUserSchema,
+  checkoutAddressSchema,
+  checkoutCitySchema,
+  checkoutPhoneSchema,
   normalizeLkPhone,
   sellAmountSchema,
   sendAmountSchema,
@@ -39,43 +41,24 @@ describe("normalizeLkPhone", () => {
   });
 });
 
-describe("createUserSchema", () => {
-  const valid = {
-    first_name: "Nimal",
-    last_name: "Silva",
-    email: "nimal@example.com",
-    phone: "077 123 4567",
-    address: "12 Galle Road",
-    city: "Colombo",
-    country: "Sri Lanka",
-  };
-
-  it("accepts a filled-in form and sends the phone as +94", () => {
-    const result = createUserSchema.safeParse(valid);
-    expect(result.success).toBe(true);
-    expect(result.data?.phone).toBe("+94771234567");
+describe("checkout details", () => {
+  it("sends the phone as +94", () => {
+    expect(checkoutPhoneSchema.parse("077 123 4567")).toBe("+94771234567");
   });
 
   it("refuses a number that isn't Sri Lankan", () => {
-    expect(firstError(createUserSchema, { ...valid, phone: "+1 415 555 0100" })).toBe(
+    expect(firstError(checkoutPhoneSchema, "+1 415 555 0100")).toBe(
       "Enter a Sri Lankan number, e.g. 0771234567"
     );
   });
 
   it("asks for a phone number when it's empty", () => {
-    expect(firstError(createUserSchema, { ...valid, phone: "" })).toBe("Phone number is required");
+    expect(firstError(checkoutPhoneSchema, "")).toBe("Phone number is required");
   });
 
-  it("refuses a bad email", () => {
-    expect(firstError(createUserSchema, { ...valid, email: "nimal@" })).toBe(
-      "Please provide a valid email address"
-    );
-  });
-
-  it("refuses a short address", () => {
-    expect(firstError(createUserSchema, { ...valid, address: "12" })).toBe(
-      "Address must be at least 5 characters"
-    );
+  it("refuses a short address and city", () => {
+    expect(firstError(checkoutAddressSchema, "12")).toBe("Address must be at least 5 characters");
+    expect(firstError(checkoutCitySchema, " K ")).toBe("City must be at least 2 characters");
   });
 });
 

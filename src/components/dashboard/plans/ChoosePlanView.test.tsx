@@ -7,6 +7,7 @@ import { setPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
 import { signInWeb, signOut } from "@/test/session";
+import { usePlatform } from "@/platform";
 import { ChoosePlanView } from "@/components/dashboard/plans/ChoosePlanView";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
@@ -79,6 +80,54 @@ describe("ChoosePlanView", () => {
 
     await waitFor(() => expect(payHere).toHaveBeenCalledWith("https://payhere/1"));
     expect(links[0].body).toEqual({ package_id: SHRIMP });
+  });
+
+  it("asks for a missing phone in the confirm sheet, then goes to PayHere", async () => {
+    member();
+    let calls = 0;
+    backend("POST", "/subscription/payhere-link", () => {
+      calls += 1;
+      return calls === 1
+        ? Response.json(
+            { code: "checkout_details_required", missing: ["phone"], message: "Add your phone" },
+            { status: 409 }
+          )
+        : { link: "https://payhere/9" };
+    });
+    const saved = backend("PUT", "/user/checkout-details", { missing: [] });
+    const { user } = renderScreen(<ChoosePlanView asTab />);
+
+    await user.click(await screen.findByRole("button", { name: /Activate Shrimp/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Confirm plan" });
+    await user.click(within(sheet).getByRole("button", { name: "Continue to PayHere" }));
+    const details = await screen.findByRole("dialog", { name: "Your details" });
+    expect(within(details).queryByRole("textbox", { name: "Address" })).toBeNull();
+    await user.type(within(details).getByRole("textbox", { name: "Phone" }), "0771234567");
+    await user.click(within(details).getByRole("button", { name: "Save and continue" }));
+
+    await waitFor(() => expect(payHere).toHaveBeenCalledWith("https://payhere/9"));
+    expect(saved[0].body).toEqual({ phone: "+94771234567" });
+  });
+
+  it("sends a member without a confirmed email to CeyPass", async () => {
+    member();
+    backend("GET", "/auth/ceypass", { enabled: true, manage_url: "https://pass.test" });
+    backend("POST", "/subscription/payhere-link", () =>
+      Response.json(
+        { code: "checkout_details_required", missing: ["email"], message: "Confirm your email" },
+        { status: 409 }
+      )
+    );
+    const { user } = renderScreen(<ChoosePlanView asTab />);
+
+    await user.click(await screen.findByRole("button", { name: /Activate Shrimp/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Confirm plan" });
+    await user.click(within(sheet).getByRole("button", { name: "Continue to PayHere" }));
+
+    expect(await screen.findByText("Confirm your email on CeyPass")).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "Manage in CeyPass" }));
+    expect(usePlatform().openLink).toHaveBeenCalledWith("https://pass.test");
+    expect(payHere).not.toHaveBeenCalled();
   });
 
   it("with a plan, shows the others and switches in one checkout, without cancelling first", async () => {

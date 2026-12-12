@@ -1,6 +1,6 @@
 "use client";
 
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import fetchy from "@/lib/fetchy";
 import { queryKeys } from "@/lib/query-keys";
 import { usePlatform } from "@/platform";
@@ -11,13 +11,15 @@ import { usePlatform } from "@/platform";
  * set); `kyc` / `bank_accounts` = verification and linked members' bank
  * accounts run on CeyPass (its API key is set too; missing on an older
  * backend); `required` = Mini App members must connect CeyPass to use the
- * app (CeyPassGate). Public, so it works signed out.
+ * app (CeyPassGate); `manage_url` = CeyPass's own site, where members change
+ * their details and bank accounts. Public, so it works signed out.
  */
 export type CeyPassStatus = {
   enabled: boolean;
   kyc?: boolean;
   bank_accounts?: boolean;
   required?: boolean;
+  manage_url?: string | null;
 };
 
 export const ceyPassStatusOptions = () =>
@@ -42,6 +44,12 @@ export function useCeyPassEnabled(enabled = true) {
 export function useCeyPassKyc() {
   const { data } = useQuery(ceyPassStatusOptions());
   return data?.enabled === true && data.kyc === true;
+}
+
+/** CeyPass's own site ("Manage in CeyPass"), once the backend says it */
+export function useCeyPassManageUrl() {
+  const { data } = useQuery(ceyPassStatusOptions());
+  return data?.enabled === true ? (data.manage_url ?? null) : null;
 }
 
 /** True only once the backend says Mini App members must connect CeyPass */
@@ -70,14 +78,5 @@ export function useConnectCeyPass() {
         ...(initData ? { init_data: initData } : {}),
       }),
     onSuccess: ({ url }) => window.location.assign(url),
-  });
-}
-
-/** Disconnect CeyPass (409 ceypass_only_sign_in when it's their only sign-in) */
-export function useDisconnectCeyPass() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () => fetchy.delete<void>("/auth/ceypass"),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.userMe }),
   });
 }

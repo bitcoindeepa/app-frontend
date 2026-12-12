@@ -27,16 +27,19 @@ export interface BankAccount {
   reviewedAt: string | null;
   /** Added on CeyPass, which checks the statement (backends before it leave it out) */
   onCeyPass?: boolean;
-}
-
-/** GET /bank-accounts/ceypass-options item: verified on CeyPass for another Ceylon Cash app */
-export interface CeyPassBankOption {
-  ceypassId: string;
-  bankCode: number;
-  bankName: string;
-  /** Last 4 digits */
-  accountNumber: string;
-  accountName: string;
+  /**
+   * The payout picker (a member linked to CeyPass): every item is one of their
+   * CeyPass accounts, read live, and `id` is the CeyPass account id
+   */
+  ceypassId?: string;
+  /** Their default account on CeyPass */
+  isDefault?: boolean;
+  /** Payouts go to this one */
+  chosen?: boolean;
+  /** Verified on CeyPass: can be chosen (in review / rejected are only shown) */
+  selectable?: boolean;
+  /** This read moved payouts to it: the one they chose was removed or is no longer verified on CeyPass */
+  fellBack?: boolean;
 }
 
 interface StatementUpload {
@@ -72,9 +75,23 @@ export function useBanks(enabled = true) {
 export function useBankAccounts() {
   const isAuthed = useSession().status === "authenticated";
   const query = useQuery({ ...bankAccountsOptions(), enabled: isAuthed });
-  // One account in review or verified at a time; a rejected one is history.
-  const current = query.data?.find((a) => a.status !== "REJECTED") ?? query.data?.[0] ?? null;
-  return { ...query, current, verified: current?.status === "VERIFIED" ? current : null };
+  const accounts = query.data ?? [];
+  // The payout picker: the chosen account is where sales pay; with none
+  // chosen, one in review (or the last rejected) explains why
+  const picker = accounts.some((a) => a.ceypassId !== undefined);
+  const current = picker
+    ? (accounts.find((a) => a.chosen) ??
+      accounts.find((a) => a.status === "PENDING_REVIEW") ??
+      accounts.find((a) => a.status === "REJECTED") ??
+      null)
+    : // One account in review or verified at a time; a rejected one is history.
+      (accounts.find((a) => a.status !== "REJECTED") ?? accounts[0] ?? null);
+  return {
+    ...query,
+    current,
+    verified: current?.status === "VERIFIED" ? current : null,
+    picker,
+  };
 }
 
 export type AddBankAccountStep = "idle" | "uploading" | "submitting";
@@ -118,20 +135,6 @@ export function useAddBankAccount() {
   return { ...mutation, step };
 }
 
-export const ceyPassBankOptions = () =>
-  queryOptions({
-    queryKey: queryKeys.ceyPassBankOptions,
-    queryFn: () => fetchy.get<CeyPassBankOption[]>("/bank-accounts/ceypass-options"),
-    staleTime: 30_000,
-    retry: false,
-  });
-
-/** Accounts the member already verified for another Ceylon Cash app (members linked to CeyPass) */
-export function useCeyPassBankOptions(enabled: boolean) {
-  const isAuthed = useSession().status === "authenticated";
-  return useQuery({ ...ceyPassBankOptions(), enabled: isAuthed && enabled });
-}
-
 /**
  * Members linked to CeyPass add a new account on CeyPass's own page (the
  * statement goes there, never through us): the backend answers a one-time
@@ -145,8 +148,8 @@ export const useAddBankOnCeyPass = () =>
     onSuccess: ({ url }) => window.location.assign(url),
   });
 
-/** Use an account verified on CeyPass for another app: verified here at once */
-export function useCeyPassBankAccount() {
+/** Choose where payouts go from the picker: one of their verified CeyPass accounts */
+export function useChoosePayoutAccount() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (ceypassId: string) =>

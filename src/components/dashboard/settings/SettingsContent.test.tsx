@@ -25,8 +25,8 @@ vi.mock("@/components/dashboard/settings/PasskeySection", () => ({ PasskeySectio
 vi.mock("@/components/dashboard/settings/PayoutAccountSection", () => ({
   PayoutAccountSection: () => null,
 }));
-vi.mock("@/components/dashboard/settings/PersonalDetailsSection", () => ({
-  PersonalDetailsSection: () => null,
+vi.mock("@/components/dashboard/settings/YourDetailsSection", () => ({
+  YourDetailsSection: () => null,
 }));
 vi.mock("@/components/dashboard/settings/CeyPassRow", () => ({
   CeyPassRow: () => <p>CeyPass row</p>,

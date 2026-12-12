@@ -1,7 +1,10 @@
 import type { KycStatusResponse } from "@/hooks/query/useKyc";
 
-/** Amount (with any verify / bank notice inline) → review. */
-export type FlowStep = "amount" | "review";
+/**
+ * Amount (with any verify / bank notice inline) → review; a buy whose
+ * checkout asked for missing details shows "details" before paying.
+ */
+export type FlowStep = "amount" | "review" | "details";
 
 export interface KycInfo {
   status: KycStatusResponse["status"] | undefined;

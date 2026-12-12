@@ -104,18 +104,14 @@ describe("the verification page", () => {
   });
 
   describe("part way through", () => {
-    it("continues on the provider's page", async () => {
+    it("continues on CeyPass, where their unfinished session resumes", async () => {
       const platform = onAPhone();
-      const { user } = await open({
-        status: "IN_PROGRESS",
-        url: "https://verify.example/session/abc",
-      });
+      const { user } = await open({ status: "IN_PROGRESS" });
 
       await user.click(await screen.findByRole("button", { name: "Continue verification" }));
 
-      expect(platform.openLink).toHaveBeenCalledExactlyOnceWith(
-        "https://verify.example/session/abc"
-      );
+      expect(router.push).toHaveBeenCalledExactlyOnceWith("/verification/details");
+      expect(platform.openLink).not.toHaveBeenCalled();
     });
 
     it("on a computer, asks for the phone instead of opening the provider", async () => {
@@ -129,15 +125,6 @@ describe("the verification page", () => {
 
       expect(await screen.findByRole("dialog", { name: "Use your phone" })).toBeTruthy();
       expect(platform.openLink).not.toHaveBeenCalled();
-    });
-
-    it("checks the status again when there is no link to continue with", async () => {
-      const { user, statuses } = await open({ status: "IN_PROGRESS" });
-      const before = statuses.length;
-
-      await user.click(await screen.findByRole("button", { name: "Check verification status" }));
-
-      await waitFor(() => expect(statuses.length).toBeGreaterThan(before));
     });
   });
 

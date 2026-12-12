@@ -350,6 +350,45 @@ describe("Buy", () => {
       expect((await screen.findByRole("alert")).textContent).toBe("You've reached today's limit");
     });
 
+    it("asks for the details PayHere needs, saves them, then pays", async () => {
+      member();
+      let calls = 0;
+      backend("POST", "/buy/payhere-link", () => {
+        calls += 1;
+        return calls === 1
+          ? Response.json(
+              {
+                code: "checkout_details_required",
+                missing: ["phone", "address"],
+                message: "Add your phone and address to continue.",
+              },
+              { status: 409 }
+            )
+          : {
+              link: "https://sandbox.payhere.lk/pay/checkout?order_id=buy_1",
+              order_id: "buy_1",
+            };
+      });
+      const saved = backend("PUT", "/user/checkout-details", { missing: [] });
+      const opened = payHere();
+      const { user } = await open("buy");
+      await review(user);
+
+      await user.click(screen.getByRole("button", { name: "Pay රු. 5,000.00 with PayHere" }));
+      await user.type(await screen.findByRole("textbox", { name: "Phone" }), "077 123 4567");
+      await user.type(screen.getByRole("textbox", { name: "Address" }), "5 Temple Road");
+      await user.type(screen.getByRole("textbox", { name: "City" }), "Kandy");
+      await user.click(screen.getByRole("button", { name: "Save and continue" }));
+
+      await waitFor(() => expect(opened).toHaveLength(1));
+      expect(saved[0].body).toEqual({
+        phone: "+94771234567",
+        address: "5 Temple Road",
+        city: "Kandy",
+      });
+      expect(calls).toBe(2);
+    });
+
     it("sends the member to verify when the backend says they aren't verified after all", async () => {
       member();
       backend("POST", "/buy/payhere-link", failWith(403, "KYC not approved"));
@@ -491,6 +530,21 @@ describe("Sell", () => {
       await user.click(screen.getByRole("button", { name: "Add bank" }));
       expect(onOpenChange).toHaveBeenCalledWith(false);
       await waitFor(() => expect(sheets.openAddBank).toHaveBeenCalledTimes(1));
+    });
+
+    it("sells to the account picked on CeyPass, and says when payouts moved to the default", async () => {
+      member({
+        accounts: [
+          { ...bank(), id: "bac_1", ceypassId: "bac_1", chosen: true, fellBack: true },
+          { ...bank(), id: "bac_2", ceypassId: "bac_2", bankName: "Sampath Bank" },
+        ],
+      });
+      const { user } = await open("sell");
+      expect(
+        await screen.findByText(/no longer available on CeyPass, so this sale pays Bank of Ceylon/)
+      ).toBeTruthy();
+      await user.type(sellField(), "100000");
+      expect(reviewButton().disabled).toBe(false);
     });
 
     it("blocks while the bank account is in review, with nothing to do but wait", async () => {

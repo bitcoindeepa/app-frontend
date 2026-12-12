@@ -45,7 +45,7 @@ async function open(accounts: BankAccount[] = [], kyc = "APPROVED") {
   const view = renderScreen(<PayoutAccountSection />);
   await waitFor(() => expect(list.length).toBeGreaterThan(0));
   // past the loading placeholder
-  await screen.findByText(/Verify your identity first|Get LKR when you sell sats|· Nimal Silva/);
+  await screen.findAllByText(/Verify your identity first|Get LKR when you sell sats|· Nimal Silva/);
   return { ...view, list };
 }
 
@@ -425,17 +425,9 @@ describe("PayoutAccountSection", () => {
       backend("GET", "/auth/ceypass", { enabled: true, kyc: true, bank_accounts: true });
       backend("GET", "/user/me", userMe({ ceypass_link_id: "lnk_1" }));
     };
-    const OPTION = {
-      ceypassId: "bac_1",
-      bankCode: 7010,
-      bankName: "Sampath Bank",
-      accountNumber: "4321",
-      accountName: "Nimal Silva",
-    };
 
     it("sends them to add it on CeyPass, with no statement upload here", async () => {
       linked();
-      backend("GET", "/bank-accounts/ceypass-options", []);
       const session = backend("POST", "/bank-accounts/ceypass-session", {
         url: "https://pass.test/bank/add?session=bls_1",
       });
@@ -452,23 +444,73 @@ describe("PayoutAccountSection", () => {
       expect(session[0].body).toEqual({ returnTo: "/dashboard/profile" });
     });
 
-    it("offers an account already verified for another app, and uses it", async () => {
+    const pick = (over: Partial<BankAccount> = {}) =>
+      account({
+        onCeyPass: true,
+        selectable: true,
+        chosen: false,
+        isDefault: false,
+        fellBack: false,
+        ...over,
+      });
+    const PICKER = () => [
+      pick({ id: "bac_1", ceypassId: "bac_1", chosen: true, isDefault: true }),
+      pick({
+        id: "bac_2",
+        ceypassId: "bac_2",
+        bankName: "Sampath Bank",
+        accountNumber: "•••• 4321",
+      }),
+      pick({
+        id: "bac_3",
+        ceypassId: "bac_3",
+        bankName: "Commercial Bank",
+        accountNumber: "•••• 5555",
+        status: "PENDING_REVIEW",
+        selectable: false,
+      }),
+    ];
+
+    it("lists their CeyPass accounts and moves payouts to the one they pick", async () => {
       linked();
-      backend("GET", "/bank-accounts/ceypass-options", [OPTION]);
-      const used = backend("POST", "/bank-accounts/ceypass/bac_1", account({ onCeyPass: true }));
-      const { user } = await open();
-      await user.click(screen.getByRole("button", { name: /Add bank account/ }));
-      const row = await screen.findByRole("button", { name: /Sampath Bank/ });
-      expect(screen.getByText("•••• 4321 · Nimal Silva")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Add a new account" })).toBeTruthy();
-      await user.click(row);
-      await waitFor(() => expect(used.length).toBe(1));
-      expect(await screen.findByText("Bank account added")).toBeTruthy();
+      const chosen = backend("POST", "/bank-accounts/ceypass/bac_2", pick({ chosen: true }));
+      const { user } = await open(PICKER());
+      expect(screen.getByText("Payouts")).toBeTruthy();
+      expect(screen.getByText("In review")).toBeTruthy();
+      // Only the other verified one can be picked
+      expect(screen.getAllByText("Use")).toHaveLength(1);
+      expect(screen.queryByRole("button", { name: /Commercial Bank/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull();
+
+      await user.click(screen.getByRole("button", { name: /Sampath Bank/ }));
+      await waitFor(() => expect(chosen.length).toBe(1));
+      expect(await screen.findByText("Payout account changed")).toBeTruthy();
+    });
+
+    it("says when payouts moved because the chosen account went from CeyPass", async () => {
+      linked();
+      await open([pick({ id: "bac_1", ceypassId: "bac_1", chosen: true, fellBack: true })]);
+      expect(screen.getByText(/no longer available on CeyPass, so sales now pay/)).toBeTruthy();
+    });
+
+    it("adds another account on CeyPass from the picker", async () => {
+      linked();
+      const session = backend("POST", "/bank-accounts/ceypass-session", {
+        url: "https://pass.test/bank/add?session=bls_2",
+      });
+      const location = stubLocation("/dashboard/profile");
+      const { user } = await open(PICKER());
+      await user.click(screen.getByRole("button", { name: /Add account/ }));
+      await user.click(await screen.findByRole("button", { name: "Continue" }));
+      await waitFor(() =>
+        expect(location.assign).toHaveBeenCalledWith("https://pass.test/bank/add?session=bls_2")
+      );
+      expect(session).toHaveLength(1);
     });
 
     it("asks a member who connected before to allow bank accounts, then goes to CeyPass", async () => {
       linked();
-      backend("GET", "/bank-accounts/ceypass-options", () =>
+      backend("POST", "/bank-accounts/ceypass-session", () =>
         Response.json(
           { code: "ceypass_consent_required", message: "Allow Bitcoin Deepa." },
           { status: 409 }
@@ -480,6 +522,7 @@ describe("PayoutAccountSection", () => {
       const location = stubLocation("/dashboard/profile");
       const { user } = await open();
       await user.click(screen.getByRole("button", { name: /Add bank account/ }));
+      await user.click(await screen.findByRole("button", { name: "Continue" }));
       await user.click(await screen.findByRole("button", { name: "Allow access" }));
       await waitFor(() =>
         expect(location.assign).toHaveBeenCalledWith("https://pass.test/consent")
@@ -495,7 +538,6 @@ describe("PayoutAccountSection", () => {
           { status: 409 }
         )
       );
-      backend("GET", "/bank-accounts/ceypass-options", []);
       const { user } = await open();
       await fillIn(user);
       await submit(user);
@@ -514,7 +556,7 @@ describe("PayoutAccountSection", () => {
 
     it("falls back to the statement form when CeyPass's bank routes say they're off", async () => {
       linked();
-      backend("GET", "/bank-accounts/ceypass-options", () =>
+      backend("POST", "/bank-accounts/ceypass-session", () =>
         Response.json(
           { code: "ceypass_required", message: "Connect CeyPass first." },
           { status: 409 }
@@ -522,6 +564,7 @@ describe("PayoutAccountSection", () => {
       );
       const { user } = await open();
       await user.click(screen.getByRole("button", { name: /Add bank account/ }));
+      await user.click(await screen.findByRole("button", { name: "Continue" }));
       expect(await screen.findByRole("button", { name: "Upload statement" })).toBeTruthy();
       expect(screen.queryByText("Connect CeyPass first.")).toBeNull();
     });

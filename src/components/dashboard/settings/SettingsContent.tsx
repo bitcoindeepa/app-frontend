@@ -23,7 +23,7 @@ import { haptic, usePlatform } from "@/platform";
 import { Icon } from "./icons";
 import { InstallButton, useInstallKind } from "@/pwa";
 import { PayoutAccountSection } from "./PayoutAccountSection";
-import { PersonalDetailsSection } from "./PersonalDetailsSection";
+import { YourDetailsSection } from "./YourDetailsSection";
 import { PasskeySection } from "./PasskeySection";
 import { CeyPassRow } from "./CeyPassRow";
 import { useCeyPassEnabled } from "@/hooks/query/useCeyPass";
@@ -229,7 +229,7 @@ export function SettingsContent({
 
       <PayoutAccountSection />
 
-      <PersonalDetailsSection onCompleteProfile={() => go("/verification/details")} />
+      <YourDetailsSection />
 
       {canInstall && (
         <List>

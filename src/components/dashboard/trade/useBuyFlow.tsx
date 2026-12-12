@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { KeyValueList } from "@/components/ui/section";
 import { useBuyPrice, useCreateBuyLink } from "@/hooks/query/useBuy";
+import { type CheckoutDetailField, checkoutDetailsMissing } from "@/hooks/query/useCheckoutDetails";
+import { CheckoutDetailsForm } from "@/components/checkout/CheckoutDetailsForm";
 import { estimateBuy } from "@/lib/buy";
 import { FetchyError } from "@/lib/fetchy";
 import { fmtLkrCurrency, fmtLkrExact, fmtLkrPreset, fmtSatsUnit } from "@/lib/formatters";
@@ -38,6 +40,8 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
   const [step, setStep] = useState<FlowStep>("amount");
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   const [redirectFailed, setRedirectFailed] = useState(false);
+  // The checkout asked for details we don't have (phone, address, email)
+  const [missing, setMissing] = useState<CheckoutDetailField[] | null>(null);
   const {
     data: price,
     isError: priceFailed,
@@ -97,7 +101,12 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
   const amountOk = !!parsed?.success;
 
   // KYC can lapse while the review is open: back to the amount screen and its notice.
-  const current: FlowStep = step === "review" && kyc.approved ? "review" : "amount";
+  const current: FlowStep =
+    (step === "review" || step === "details") && kyc.approved
+      ? step === "details" && missing
+        ? "details"
+        : "review"
+      : "amount";
   const busy = createLink.isPending || createLink.isSuccess;
 
   const go = (to: FlowStep, d: "fwd" | "back") => {
@@ -134,6 +143,14 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
         if (err instanceof FetchyError && err.status === 403) {
           close();
           router.push("/verification");
+          return;
+        }
+        // PayHere needs details we don't have yet: ask, then pay again
+        const asked = checkoutDetailsMissing(err);
+        if (asked) {
+          resetCreateLink();
+          setMissing(asked);
+          go("details", "fwd");
           return;
         }
         haptic.notify("error");
@@ -217,6 +234,19 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
           Review
         </Button>
       );
+  } else if (current === "details") {
+    title = "Your details";
+    body = (
+      <CheckoutDetailsForm
+        missing={missing ?? []}
+        onSaved={() => {
+          setMissing(null);
+          go("review", "back");
+          pay();
+        }}
+      />
+    );
+    footer = undefined;
   } else {
     title = "Review purchase";
     const showError =
@@ -262,7 +292,12 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
     showKindToggle: current === "amount",
     stepKey: current,
     dir,
-    onBack: current === "review" && !busy ? () => go("amount", "back") : undefined,
+    onBack:
+      current === "details"
+        ? () => go("review", "back")
+        : current === "review" && !busy
+          ? () => go("amount", "back")
+          : undefined,
     body,
     footer,
     busy,

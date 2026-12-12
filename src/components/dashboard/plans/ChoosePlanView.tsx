@@ -33,6 +33,8 @@ import { useUser } from "@/hooks/useUser";
 import { useOffline } from "@/hooks/useOffline";
 import { useSession } from "@/hooks/useSession";
 import { useKycStatus } from "@/hooks/query/useKyc";
+import { type CheckoutDetailField, checkoutDetailsMissing } from "@/hooks/query/useCheckoutDetails";
+import { CheckoutDetailsForm } from "@/components/checkout/CheckoutDetailsForm";
 import { haptic, useBackButton } from "@/platform";
 import type { SubscriptionPlan } from "@/lib/types";
 
@@ -69,6 +71,8 @@ export function ChoosePlanView({ asTab = false }: { asTab?: boolean }) {
   const [selectedId, setSelectedId] = useState<string | undefined>();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [payhereLinkLoading, setPayhereLinkLoading] = useState(false);
+  // The checkout asked for details we don't have: the confirm sheet asks
+  const [missing, setMissing] = useState<CheckoutDetailField[] | null>(null);
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -154,6 +158,12 @@ export function ChoosePlanView({ asTab = false }: { asTab?: boolean }) {
       // Backend's KycVerifiedGuard rejects with 403 until KYC is approved.
       if (err instanceof FetchyError && err.status === 403) {
         router.push("/verification");
+        return;
+      }
+      // PayHere needs details we don't have yet: ask, then try again
+      const asked = checkoutDetailsMissing(err);
+      if (asked) {
+        setMissing(asked);
         return;
       }
       // 409: their plan changed meanwhile (another device, or it ended).
@@ -306,43 +316,62 @@ export function ChoosePlanView({ asTab = false }: { asTab?: boolean }) {
       <Sheet
         open={confirmOpen}
         onOpenChange={(open) => {
-          if (!payhereLinkLoading) setConfirmOpen(open);
+          if (payhereLinkLoading) return;
+          setConfirmOpen(open);
+          if (!open) setMissing(null);
         }}
-        title={switching ? "Confirm switch" : "Confirm plan"}
+        title={missing ? "Your details" : switching ? "Confirm switch" : "Confirm plan"}
+        onBack={missing ? () => setMissing(null) : undefined}
         hideClose={payhereLinkLoading}
         footer={
-          <Button
-            loading={payhereLinkLoading}
-            disabled={offline || !selectedPlan}
-            onClick={handleSubscribe}
-          >
-            Continue to PayHere
-          </Button>
+          missing ? undefined : (
+            <Button
+              loading={payhereLinkLoading}
+              disabled={offline || !selectedPlan}
+              onClick={handleSubscribe}
+            >
+              Continue to PayHere
+            </Button>
+          )
         }
       >
-        {selectedPlan && (
-          <div className="flex flex-col gap-4 px-4">
-            <div className="flex flex-col items-center gap-1 px-5 text-center">
-              <Emoji src={getPlanIconSrc(selectedPlan.name)} size={84} className="animate-pop" />
-              <h2 className="mt-1 text-[24px]">{stripFrequencySuffix(selectedPlan.name)}</h2>
-              <p className="flex items-baseline gap-0.5">
-                <span className="num text-link text-[18px] font-bold">
-                  {fmtLkrCurrency(selectedPlan.amount)}
-                </span>
-                <span className="text-ink3 text-[12px]">/{perLabel(selectedPlan.type)}</span>
-              </p>
-              <p className="text-ink2 text-[14px]">{estimateText(selectedPlan)}</p>
-            </div>
-            <KeyValueList
-              rows={[
-                { k: "Pays with", v: "PayHere · bank" },
-                { k: "Billed", v: selectedPlan.type === "weekly" ? "Every week" : "Every month" },
-                ...(feeText ? [{ k: "Fee", v: `${feeText} of each payment` }] : []),
-                ...(currentName ? [{ k: "Replaces", v: `${currentName}, once you've paid` }] : []),
-                { k: "Cancel", v: "Any time, in Plans" },
-              ]}
+        {missing ? (
+          <div className="px-4">
+            <CheckoutDetailsForm
+              missing={missing}
+              onSaved={() => {
+                setMissing(null);
+                void handleSubscribe();
+              }}
             />
           </div>
+        ) : (
+          selectedPlan && (
+            <div className="flex flex-col gap-4 px-4">
+              <div className="flex flex-col items-center gap-1 px-5 text-center">
+                <Emoji src={getPlanIconSrc(selectedPlan.name)} size={84} className="animate-pop" />
+                <h2 className="mt-1 text-[24px]">{stripFrequencySuffix(selectedPlan.name)}</h2>
+                <p className="flex items-baseline gap-0.5">
+                  <span className="num text-link text-[18px] font-bold">
+                    {fmtLkrCurrency(selectedPlan.amount)}
+                  </span>
+                  <span className="text-ink3 text-[12px]">/{perLabel(selectedPlan.type)}</span>
+                </p>
+                <p className="text-ink2 text-[14px]">{estimateText(selectedPlan)}</p>
+              </div>
+              <KeyValueList
+                rows={[
+                  { k: "Pays with", v: "PayHere · bank" },
+                  { k: "Billed", v: selectedPlan.type === "weekly" ? "Every week" : "Every month" },
+                  ...(feeText ? [{ k: "Fee", v: `${feeText} of each payment` }] : []),
+                  ...(currentName
+                    ? [{ k: "Replaces", v: `${currentName}, once you've paid` }]
+                    : []),
+                  { k: "Cancel", v: "Any time, in Plans" },
+                ]}
+              />
+            </div>
+          )
         )}
       </Sheet>
     </div>

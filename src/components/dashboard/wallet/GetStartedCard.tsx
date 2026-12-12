@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { Card } from "@/components/ui/card";
 import { Emoji } from "@/components/ui/emoji";
@@ -10,13 +11,18 @@ import { Section } from "@/components/ui/section";
 import { useSheets } from "@/components/dashboard/sheets";
 import { useBankAccounts } from "@/hooks/query/useBankAccounts";
 import { useUser } from "@/hooks/useUser";
-import { useUserMe } from "@/hooks/query/useUserMe";
+import { useAnswerTelegramQuestion, useUserMe } from "@/hooks/query/useUserMe";
+import { TelegramAppIcon } from "@/components/ui/app-icons";
+import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
+import { openMiniApp } from "@/lib/open-mini-app";
+import { queryKeys } from "@/lib/query-keys";
+import { telegramStep } from "@/lib/telegram-step";
 import { useCeyPassKyc, useConnectCeyPass } from "@/hooks/query/useCeyPass";
 import { useToast } from "@/components/ui/toast";
 import { ceyPassConnectMessage } from "@/lib/auth";
 import { FetchyError } from "@/lib/fetchy";
 import { UsernameSheet } from "@/components/dashboard/settings/UsernameSheet";
-import { haptic } from "@/platform";
+import { haptic, usePlatform } from "@/platform";
 
 const COUNTS = ["", "One", "Two", "Three", "Four", "Five", "Six"];
 
@@ -26,6 +32,17 @@ function title(done: number, total: number): string {
   if (left === 1) return "Almost there, 1 to go";
   if (done * 2 >= total) return `Halfway there, ${left} to go`;
   return `Nice start, ${left} to go`;
+}
+
+interface Step {
+  label: string;
+  sub: string;
+  img?: string;
+  icon?: ReactNode;
+  done: boolean;
+  go: () => void;
+  /** Opens this link (the Mini App) instead of running `go` */
+  telegram?: boolean;
 }
 
 /** CeyPass sends them back here, where CeyPassRow shows how it went */
@@ -42,11 +59,60 @@ export function GetStartedCard({ hasSats }: { hasSats: boolean }) {
   const ceyPassKyc = useCeyPassKyc();
   const connectCeyPass = useConnectCeyPass();
   const toast = useToast();
+  const platform = usePlatform();
+  const queryClient = useQueryClient();
+  const answerTelegram = useAnswerTelegramQuestion();
+
+  // Web only: a member who joined on the web may already have a Bitcoin Deepa
+  // wallet in Telegram. Opening the Mini App once links the two, so it comes
+  // first: other steps done here first give the web account data of its own,
+  // and then the backend can't join the two by itself.
+  const linked = me?.telegram_id != null;
+  const memberId = me?.id;
+  const asked = me?.telegram_question === "pending";
+  // The popup's "Yes" also closes the question: the step stays until they
+  // link, and only "I don't use Telegram" (here or in the popup) hides it
+  const showTelegram =
+    platform.kind === "web" &&
+    !!memberId &&
+    !telegramStep.saidNo(memberId) &&
+    (asked || telegramStep.wasAsked(memberId));
+  useEffect(() => {
+    if (asked && memberId) telegramStep.markAsked(memberId);
+  }, [asked, memberId]);
+  // They link in Telegram and come back to this tab: read /user/me again then
+  const waitingForTelegram = showTelegram && !linked;
+  useEffect(() => {
+    if (!waitingForTelegram) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.userMe });
+      }
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [waitingForTelegram, queryClient]);
 
   // Don't flash the card for members who are already set up.
   if (kycStatus === undefined || bankLoading || meLoading) return null;
 
-  const steps = [
+  const steps: Step[] = [
+    ...(showTelegram
+      ? [
+          {
+            label: "Link your Telegram wallet",
+            sub: "Already use Bitcoin Deepa in Telegram? Open it once to link",
+            icon: <TelegramAppIcon size={30} />,
+            done: linked,
+            go: () => {},
+            telegram: true,
+          },
+        ]
+      : []),
     // Only while verification runs on CeyPass: connects the Ceylon Cash account
     // (CeyPass's own pages ask for the email), which it needs. A member who is
     // verified already doesn't need it
@@ -127,52 +193,93 @@ export function GetStartedCard({ hasSats }: { hasSats: boolean }) {
             label={`${doneCount} of ${steps.length} setup steps done`}
           />
         </div>
-        {steps.map((s) => (
-          <button
-            key={s.label}
-            type="button"
-            disabled={s.done}
-            onClick={() => {
-              haptic.impact("light");
-              s.go();
-            }}
-            className="press before:bg-line relative flex min-h-14 w-full items-center gap-3 border-0 bg-transparent px-4 py-3 text-left before:absolute before:top-0 before:right-0 before:left-[58px] before:h-px active:scale-100!"
-          >
-            <span
-              className={cn(
-                "mx-[5px] flex size-[26px] shrink-0 items-center justify-center rounded-full border-2 transition-all duration-300",
-                s.done ? "animate-pop border-success bg-success text-card" : "border-line"
-              )}
-            >
-              {s.done && (
-                <svg
-                  className="size-3.5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden
-                >
-                  <path d="M5 12.5l4.5 4.5L19 7.5" />
-                </svg>
-              )}
-            </span>
-            <span className="flex min-w-0 grow flex-col gap-1 pl-0.5">
+        {steps.map((s) => {
+          const rowClass =
+            "press before:bg-line relative flex min-h-14 w-full items-center gap-3 border-0 bg-transparent px-4 py-3 text-left before:absolute before:top-0 before:right-0 before:left-[58px] before:h-px active:scale-100!";
+          const content = (
+            <>
               <span
                 className={cn(
-                  "text-[16px] leading-[18px] font-semibold",
-                  s.done && "text-ink3 line-through"
+                  "mx-[5px] flex size-[26px] shrink-0 items-center justify-center rounded-full border-2 transition-all duration-300",
+                  s.done ? "animate-pop border-success bg-success text-card" : "border-line"
                 )}
               >
-                {s.label}
+                {s.done && (
+                  <svg
+                    className="size-3.5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden
+                  >
+                    <path d="M5 12.5l4.5 4.5L19 7.5" />
+                  </svg>
+                )}
               </span>
-              <span className="text-ink3 truncate text-[13px] leading-4">{s.sub}</span>
-            </span>
-            {!s.done && <Emoji src={s.img} size={30} />}
-          </button>
-        ))}
+              <span className="flex min-w-0 grow flex-col gap-1 pl-0.5">
+                <span
+                  className={cn(
+                    "text-[16px] leading-[18px] font-semibold",
+                    s.done && "text-ink3 line-through"
+                  )}
+                >
+                  {s.label}
+                </span>
+                <span className="text-ink3 truncate text-[13px] leading-4">{s.sub}</span>
+              </span>
+              {!s.done && (s.icon ?? (s.img ? <Emoji src={s.img} size={30} /> : null))}
+            </>
+          );
+          if (s.telegram && !s.done) {
+            return (
+              <div key={s.label}>
+                <a
+                  href={TELEGRAM_MINI_APP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={rowClass}
+                  onClick={(e) => {
+                    haptic.impact("light");
+                    // No answer here: the step stays until they actually link
+                    openMiniApp(e, platform.isMobileDevice);
+                  }}
+                >
+                  {content}
+                </a>
+                <div className="-mt-2 pb-2.5 pl-[58px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic.impact("light");
+                      if (memberId) telegramStep.markNo(memberId);
+                      answerTelegram.mutate("no");
+                    }}
+                    className="text-ink3 border-0 bg-transparent p-0 text-[12px] leading-4 underline underline-offset-2"
+                  >
+                    I don&apos;t use Telegram
+                  </button>
+                </div>
+              </div>
+            );
+          }
+          return (
+            <button
+              key={s.label}
+              type="button"
+              disabled={s.done}
+              onClick={() => {
+                haptic.impact("light");
+                s.go();
+              }}
+              className={rowClass}
+            >
+              {content}
+            </button>
+          );
+        })}
       </Card>
       <UsernameSheet open={claiming} onOpenChange={setClaiming} />
     </Section>

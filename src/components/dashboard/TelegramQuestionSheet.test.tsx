@@ -8,6 +8,7 @@ import { backend, startBackend } from "@/test/server";
 import { signInMiniApp, signInWeb, signOut } from "@/test/session";
 import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
 import { TelegramQuestionSheet } from "@/components/dashboard/TelegramQuestionSheet";
+import { telegramStep } from "@/lib/telegram-step";
 
 vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
@@ -17,12 +18,21 @@ startBackend();
 const QUESTION = "Already use Bitcoin Deepa in Telegram?";
 
 beforeEach(async () => {
+  window.localStorage.clear();
   signOut();
   setPlatform(webPlatform());
   await signInWeb();
 });
 
 describe("TelegramQuestionSheet", () => {
+  it("marks the member as asked on this device as soon as it shows", async () => {
+    backend("GET", "/user/me", userMe({ telegram_id: null, telegram_question: "pending" }));
+    renderScreen(<TelegramQuestionSheet />);
+    expect(await screen.findByRole("heading", { name: QUESTION })).toBeTruthy();
+    // So the wallet's step appears even if the card never rendered while it was open
+    expect(telegramStep.wasAsked("user_1")).toBe(true);
+  });
+
   it("asks a member the backend wants to ask; No answers once and closes it", async () => {
     backend("GET", "/user/me", userMe({ telegram_id: null, telegram_question: "pending" }));
     const answers = backend("POST", "/user/telegram-question", {});
@@ -36,6 +46,8 @@ describe("TelegramQuestionSheet", () => {
     await waitFor(() => expect(answers).toHaveLength(1));
     expect(answers[0].body).toEqual({ answer: "no" });
     await waitFor(() => expect(screen.queryByRole("heading", { name: QUESTION })).toBeNull());
+    // and the wallet's Telegram step goes too
+    expect(telegramStep.saidNo("user_1")).toBe(true);
   });
 
   it("Yes answers and opens the Mini App", async () => {
@@ -48,6 +60,9 @@ describe("TelegramQuestionSheet", () => {
     await user.click(yes);
     await waitFor(() => expect(answers).toHaveLength(1));
     expect(answers[0].body).toEqual({ answer: "yes" });
+    // Yes keeps the wallet's Telegram step until they link
+    expect(telegramStep.saidNo("user_1")).toBe(false);
+    expect(telegramStep.wasAsked("user_1")).toBe(true);
     await waitFor(() => expect(screen.queryByRole("heading", { name: QUESTION })).toBeNull());
   });
 

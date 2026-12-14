@@ -24,6 +24,12 @@ export interface UserMe {
   username?: string | null;
   /** Their CeyPass link (`lnk_...`) once they connected CeyPass; null until then */
   ceypass_link_id?: string | null;
+  /**
+   * What CeyPass last said about their account: `needs_reconnect` (they
+   * stopped sharing with us or deleted it: connect again), `on_hold`
+   * (suspended); null when fine. Missing on an older backend
+   */
+  ceypass_state?: "needs_reconnect" | "on_hold" | null;
   /** Their Telegram id; null for a member who joined with CeyPass (no Telegram) */
   telegram_id?: string | number | null;
   /**
@@ -32,6 +38,10 @@ export interface UserMe {
    */
   telegram_question?: "pending" | null;
 }
+
+/** Connected to CeyPass, and the link still works (not `needs_reconnect`) */
+export const ceyPassConnected = (me: UserMe | undefined): boolean =>
+  !!me?.ceypass_link_id && me.ceypass_state !== "needs_reconnect";
 
 export const userMeOptions = () =>
   queryOptions({

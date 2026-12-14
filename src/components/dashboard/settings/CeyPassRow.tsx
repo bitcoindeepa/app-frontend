@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ListRow } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
 import { useCeyPassManageUrl, useConnectCeyPass } from "@/hooks/query/useCeyPass";
-import { useUserMe } from "@/hooks/query/useUserMe";
+import { ceyPassConnected, useUserMe } from "@/hooks/query/useUserMe";
 import { ceyPassConnectMessage } from "@/lib/auth";
 import { FetchyError } from "@/lib/fetchy";
 import { haptic, usePlatform } from "@/platform";
@@ -23,6 +23,8 @@ const RETURN_TO = "/dashboard/profile";
  * ?ceypass_error=<code>, shown once as a toast and then dropped from the
  * address. Once connected it stays connected: CeyPass holds their details,
  * verification and bank accounts, so the row only links to CeyPass's own site.
+ * When Bitcoin Deepa lost access (`ceypass_state` needs_reconnect: they
+ * stopped sharing with us or deleted that account) it offers Connect again.
  */
 export function CeyPassRow() {
   const { data: me } = useUserMe();
@@ -68,13 +70,19 @@ export function CeyPassRow() {
     });
   };
 
-  const connected = !!me?.ceypass_link_id;
+  const connected = ceyPassConnected(me);
+  // Connected once, but Bitcoin Deepa lost access: connect it again
+  const reconnect = me?.ceypass_state === "needs_reconnect";
   return (
     <ListRow
       icon={<Icon name="link" className="text-ink2" />}
       title="CeyPass"
       subtitle={
-        connected ? "Your details and bank accounts" : "Use your Ceylon Cash account to sign in"
+        connected
+          ? "Your details and bank accounts"
+          : reconnect
+            ? "Connect it again to keep going"
+            : "Use your Ceylon Cash account to sign in"
       }
       after={
         !me ? null : connected ? (

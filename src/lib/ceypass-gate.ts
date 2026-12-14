@@ -11,16 +11,22 @@
  * `CeyPassGate` reads this and shows a full-screen screen instead of the app.
  * With the backend's gate off, logins answer `off`/`connected` and no call
  * answers `ceypass_required`, so nothing here changes anything.
+ *
+ * A member whose CeyPass account is on hold (CeyPass suspended it) gets the
+ * login's `on_hold`, or 403 `account_on_hold` from any call, in the Mini App
+ * and on the web: the gate shows "Your account is on hold" (no Connect).
  */
 
 export type CeyPassLoginStatus =
-  "off" | "connected" | "connect_required" | "conflict" | "unavailable";
+  "off" | "connected" | "connect_required" | "conflict" | "unavailable" | "on_hold";
 
 /** `ceypass` in the Mini App login answer */
 export interface CeyPassLoginResult {
   status: CeyPassLoginStatus;
   /** For `conflict`: `ceypass_in_use` | `ceypass_other_account` */
   code?: string;
+  /** For `connect_required`: they were connected, but Bitcoin Deepa lost access */
+  reconnect?: boolean;
 }
 
 export interface CeyPassGateSnapshot {
@@ -28,9 +34,11 @@ export interface CeyPassGateSnapshot {
   login: CeyPassLoginResult | null;
   /** A call answered 403 ceypass_required since the last login */
   required: boolean;
+  /** A call answered 403 account_on_hold since the last login */
+  onHold: boolean;
 }
 
-const EMPTY: CeyPassGateSnapshot = { login: null, required: false };
+const EMPTY: CeyPassGateSnapshot = { login: null, required: false, onHold: false };
 
 let snapshot: CeyPassGateSnapshot = EMPTY;
 const listeners = new Set<() => void>();
@@ -50,7 +58,7 @@ export const getServerCeyPassGateSnapshot = (): CeyPassGateSnapshot => EMPTY;
 
 /** A Mini App login answered (its `ceypass`, missing on an older backend) */
 export function setCeyPassLogin(login: CeyPassLoginResult | null | undefined): void {
-  emit({ login: login ?? null, required: false });
+  emit({ login: login ?? null, required: false, onHold: false });
 }
 
 /** The backend answered 403 ceypass_required (fetchy) */
@@ -59,24 +67,32 @@ export function ceyPassRequired(): void {
   emit({ ...snapshot, required: true });
 }
 
+/** The backend answered 403 account_on_hold (fetchy) */
+export function accountOnHold(): void {
+  if (snapshot.onHold) return;
+  emit({ ...snapshot, onHold: true });
+}
+
 /** CeyPass is connected now: let them in */
 export function clearCeyPassGate(): void {
   if (snapshot === EMPTY) return;
   emit(EMPTY);
 }
 
-export type CeyPassGateReason = "connect_required" | "conflict" | "unavailable";
+export type CeyPassGateReason = "connect_required" | "conflict" | "unavailable" | "on_hold";
 
 /**
  * Why the gate is shown, or null when it isn't. A login answer only counts
  * while the backend says the gate is on (`requiredByBackend`); a 403
- * ceypass_required is the backend enforcing it, so it always does.
+ * ceypass_required is the backend enforcing it, so it always does. On hold
+ * (the login's `on_hold`, a 403 account_on_hold) always shows, first.
  */
 export function ceyPassGateReason(
   state: CeyPassGateSnapshot,
   requiredByBackend: boolean
 ): CeyPassGateReason | null {
   const status = state.login?.status;
+  if (state.onHold || status === "on_hold") return "on_hold";
   const fromLogin =
     status === "connect_required" || status === "conflict" || status === "unavailable"
       ? status

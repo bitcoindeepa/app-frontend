@@ -9,6 +9,7 @@ import { BigEmoji, StatusScreen } from "@/components/auth/StatusScreen";
 import { GatedAccount } from "@/components/auth/GatedAccount";
 import { useToast } from "@/components/ui/toast";
 import { useConnectCeyPass, useCeyPassRequired } from "@/hooks/query/useCeyPass";
+import { useUserMe } from "@/hooks/query/useUserMe";
 import { signInWithTelegram } from "@/hooks/useRegisterUser";
 import { ceyPassConnectMessage } from "@/lib/auth";
 import {
@@ -35,7 +36,12 @@ const RETURN_PATH = "/dashboard";
  * and so do their balance and cancelling their plan or an unpaid sale
  * (GatedAccount: the backend keeps those routes open for gated members).
  * Connecting comes back to the wallet with ?ceypass=connected (let them in) or
- * ?ceypass_error=<code> (shown on this screen). The web app is untouched.
+ * ?ceypass_error=<code> (shown on this screen). A member who was connected
+ * but whose link died (`ceypass_state` needs_reconnect) is asked to connect
+ * again. A member whose CeyPass account is on hold (the login's `on_hold`,
+ * a 403 account_on_hold, or `GET /user/me` `ceypass_state`) gets "Your
+ * account is on hold", with no Connect: in the Mini App and on the web. The
+ * web app is otherwise untouched.
  */
 export function CeyPassGate({ children }: { children: React.ReactNode }) {
   const platform = usePlatform();
@@ -46,6 +52,7 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
     getServerCeyPassGateSnapshot
   );
   const requiredByBackend = useCeyPassRequired(inMiniApp);
+  const { data: me } = useUserMe();
   const queryClient = useQueryClient();
   const toast = useToast();
   // A connect from the gate that failed comes back with ?ceypass_error=<code>
@@ -78,12 +85,19 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
     }
   }, [inMiniApp, queryClient, toast]);
 
-  const reason = inMiniApp ? ceyPassGateReason(state, requiredByBackend) : null;
+  const fromState = ceyPassGateReason(state, requiredByBackend);
+  const reason: CeyPassGateReason | null =
+    fromState === "on_hold" || me?.ceypass_state === "on_hold"
+      ? "on_hold"
+      : inMiniApp
+        ? fromState
+        : null;
   if (!reason) return children;
   return (
     <GateScreen
       reason={reason}
       code={state.login?.code}
+      reconnect={state.login?.reconnect === true || me?.ceypass_state === "needs_reconnect"}
       connectError={connectError}
       onConnectError={setConnectError}
     />
@@ -93,11 +107,13 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
 function GateScreen({
   reason,
   code,
+  reconnect,
   connectError,
   onConnectError,
 }: {
   reason: CeyPassGateReason;
   code?: string;
+  reconnect: boolean;
   connectError: string | null;
   onConnectError: (message: string | null) => void;
 }) {
@@ -141,7 +157,11 @@ function GateScreen({
   let message: string;
   let art: React.ReactNode;
   let action: React.ReactNode = null;
-  if (reason === "unavailable") {
+  if (reason === "on_hold") {
+    art = <BigEmoji src="/emoji/animated/exclamation-mark.webp" />;
+    title = "Your account is on hold";
+    message = "Your CeyPass account is on hold. Contact support in the bot chat.";
+  } else if (reason === "unavailable") {
     art = <BigEmoji src="/emoji/animated/microscope.webp" />;
     title = "CeyPass is unavailable";
     message = "CeyPass is unavailable right now. Try again shortly.";
@@ -172,9 +192,10 @@ function GateScreen({
         <CeyPassAppIcon size={64} />
       </div>
     );
-    title = "Connect CeyPass to continue";
-    message =
-      "Bitcoin Deepa now uses CeyPass, your Ceylon Cash account, to keep your account safe. Connect it once to keep going.";
+    title = reconnect ? "Connect CeyPass again" : "Connect CeyPass to continue";
+    message = reconnect
+      ? "Bitcoin Deepa lost access to your CeyPass account. Connect it again to keep going."
+      : "Bitcoin Deepa now uses CeyPass, your Ceylon Cash account, to keep your account safe. Connect it once to keep going.";
     action = (
       <Button
         loading={connect.isPending || connect.isSuccess}

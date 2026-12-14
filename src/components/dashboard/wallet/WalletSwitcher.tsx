@@ -83,7 +83,7 @@ export function WalletSwitcher() {
 }
 
 /**
- * "on @cmnisal" / "on your web wallet": the wallet a plan pays into, for a
+ * "on @main_account" / "on your web wallet": the wallet a plan pays into, for a
  * member with more than one wallet (null otherwise, or when the backend
  * doesn't say which).
  */

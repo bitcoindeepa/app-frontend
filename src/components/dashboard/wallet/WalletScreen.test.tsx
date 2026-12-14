@@ -445,7 +445,7 @@ describe("the wallet", () => {
 });
 
 describe("several wallets (one CeyPass account)", () => {
-  const TG = { id: "w_tg", kind: "telegram", label: "@cmnisal" };
+  const TG = { id: "w_tg", kind: "telegram", label: "@main_account" };
   const WEB = { id: "w_web", kind: "web", label: "Web wallet" };
   const list = (selected: string, wallets = [TG, WEB]) => ({
     wallets: wallets.map((w) => ({ ...w, selected: w.id === selected })),
@@ -471,7 +471,7 @@ describe("several wallets (one CeyPass account)", () => {
     const selects = backend("POST", "/wallets/select", list("w_web"));
     const { user } = await open();
 
-    const chip = await screen.findByRole("button", { name: /^Wallet: @cmnisal/ });
+    const chip = await screen.findByRole("button", { name: /^Wallet: @main_account/ });
     let summaries = 0;
     backend("GET", "/transaction/dca-summary", () => {
       summaries++;
@@ -514,7 +514,7 @@ describe("several wallets (one CeyPass account)", () => {
     backend("GET", "/subscription/current", PLAN);
     backend("GET", "/wallets", list("w_web"));
     await open();
-    expect(await screen.findByText(/on @cmnisal/)).toBeTruthy();
+    expect(await screen.findByText(/on @main_account/)).toBeTruthy();
   });
 
   it("no wallet note with a single wallet", async () => {
@@ -523,7 +523,7 @@ describe("several wallets (one CeyPass account)", () => {
     const lists = backend("GET", "/wallets", list("w_tg", [TG]));
     await open();
     await waitFor(() => expect(lists).toHaveLength(1));
-    expect(screen.queryByText(/on @cmnisal/)).toBeNull();
+    expect(screen.queryByText(/on @main_account/)).toBeNull();
   });
 
   describe("Set up your wallet", () => {

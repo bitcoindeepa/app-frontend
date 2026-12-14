@@ -47,7 +47,7 @@ export interface PlanSummaryCardProps {
   /** Date of the latest successful plan charge (the last reward). */
   lastRewardAt?: string;
   isLoading?: boolean;
-  /** "on @cmnisal": which wallet the plan pays into (members with several wallets) */
+  /** "on @main_account": which wallet the plan pays into (members with several wallets) */
   walletNote?: string | null;
 }
 

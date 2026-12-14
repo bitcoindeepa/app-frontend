@@ -12,6 +12,7 @@ import { useToast } from "@/components/ui/toast";
 import { TELEGRAM_BOT_URL } from "@/lib/constants";
 import { walletJoinErrorMessage } from "@/lib/auth";
 import { CeyPassGate } from "@/components/auth/CeyPassGate";
+import { PushSync } from "@/components/push/PushSync";
 import ThemeProvider from "./theme";
 
 // Signs the Telegram user in on launch (and after the session ends),
@@ -80,6 +81,8 @@ export default function Providers({ children }: { children: React.ReactNode }) {
         <QueryClientProvider client={queryClient}>
           {/* Needs the query client (useSession). */}
           <RegisterUserOnLaunch />
+          {/* Web / PWA: this device's push subscription follows the member */}
+          <PushSync />
           <ToastProvider>
             <BotWalletOnLaunch />
             <OfflineBanner />

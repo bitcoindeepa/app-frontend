@@ -24,6 +24,7 @@ import { Icon } from "./icons";
 import { InstallButton, useInstallKind } from "@/pwa";
 import { PayoutAccountSection } from "./PayoutAccountSection";
 import { PasskeySection } from "./PasskeySection";
+import { NotificationsSection } from "./NotificationsSection";
 import { CeyPassRow } from "./CeyPassRow";
 import { useCeyPassEnabled } from "@/hooks/query/useCeyPass";
 
@@ -223,6 +224,8 @@ export function SettingsContent({
           />
         </List>
       </Section>
+
+      <NotificationsSection />
 
       <PasskeySection />
 

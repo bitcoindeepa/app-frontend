@@ -11,7 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import { useConnectCeyPass, useCeyPassRequired } from "@/hooks/query/useCeyPass";
 import { useUserMe } from "@/hooks/query/useUserMe";
 import { signInWithTelegram } from "@/hooks/useRegisterUser";
-import { ceyPassConnectMessage } from "@/lib/auth";
+import { ceyPassConnectMessage, RECONNECT_SAME_ACCOUNT_MESSAGE } from "@/lib/auth";
 import {
   clearOnHold,
   ceyPassGateReason,
@@ -201,6 +201,25 @@ function GateScreen({
     </Button>
   );
 
+  const connectButton = (
+    <Button
+      loading={connect.isPending || connect.isSuccess}
+      disabled={connect.isPending || connect.isSuccess}
+      onClick={() => {
+        haptic.impact("medium");
+        onConnectError(null);
+        connect.mutate(GATE_RETURN_TO, {
+          onError: (e) => {
+            haptic.notify("error");
+            onConnectError(ceyPassConnectMessage(e instanceof FetchyError ? (e.code ?? "") : ""));
+          },
+        });
+      }}
+    >
+      Connect CeyPass
+    </Button>
+  );
+
   let title: string;
   let message: string;
   let art: React.ReactNode;
@@ -226,6 +245,14 @@ function GateScreen({
         Try again
       </Button>
     );
+  } else if (reason === "conflict" && code === "ceypass_reconnect_same_account") {
+    // They stopped sharing with us and tried another CeyPass account: only the
+    // one they had can come back. CeyPass's sign-in may be on the wrong
+    // account, so Connect stays.
+    art = <BigEmoji src="/emoji/animated/exclamation-mark.webp" />;
+    title = "Connect the same CeyPass account";
+    message = RECONNECT_SAME_ACCOUNT_MESSAGE;
+    action = connectButton;
   } else if (reason === "conflict") {
     art = <BigEmoji src="/emoji/animated/cross-mark.webp" />;
     title = "This CeyPass is already in use";
@@ -245,24 +272,7 @@ function GateScreen({
     message = reconnect
       ? "Bitcoin Deepa lost access to your CeyPass account. Connect it again to keep going."
       : "Bitcoin Deepa now uses CeyPass, your Ceylon Cash account, to keep your account safe. Connect it once to keep going.";
-    action = (
-      <Button
-        loading={connect.isPending || connect.isSuccess}
-        disabled={connect.isPending || connect.isSuccess}
-        onClick={() => {
-          haptic.impact("medium");
-          onConnectError(null);
-          connect.mutate(GATE_RETURN_TO, {
-            onError: (e) => {
-              haptic.notify("error");
-              onConnectError(ceyPassConnectMessage(e instanceof FetchyError ? (e.code ?? "") : ""));
-            },
-          });
-        }}
-      >
-        Connect CeyPass
-      </Button>
-    );
+    action = connectButton;
   }
 
   return (

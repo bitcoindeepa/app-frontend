@@ -166,6 +166,28 @@ describe("CeyPassGate", () => {
     expect(screen.queryByRole("button", { name: "Connect CeyPass" })).toBeNull();
   });
 
+  it("another CeyPass account after they stopped sharing: asks for the same one, Connect stays", async () => {
+    const connects = backend("POST", "/auth/ceypass/connect", {
+      url: "https://api.test/auth/ceypass/miniapp-start?t=one-time",
+    });
+    act(() => setCeyPassLogin({ status: "conflict", code: "ceypass_reconnect_same_account" }));
+    const { user } = open();
+    expect(
+      await screen.findByRole("heading", { name: "Connect the same CeyPass account" })
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Connect the CeyPass account you used before. If you no longer have it, contact support."
+      )
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Connect CeyPass" }));
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith("https://api.test/auth/ceypass/miniapp-start?t=one-time")
+    );
+    expect(connects).toHaveLength(1);
+    expect(screen.queryByText("The wallet")).toBeNull();
+  });
+
   it("back from CeyPass connected: lets them in and drops the parameter", async () => {
     act(() => ceyPassRequired());
     open("/dashboard?tab=wallet&ceypass=connected");

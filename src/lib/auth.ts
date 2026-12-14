@@ -274,12 +274,18 @@ export function ceyPassUrl({ returnTo }: { returnTo?: string }): string {
 }
 
 /** The backend's ?ceypass_error= codes after connecting CeyPass, as user-facing text */
+/** A member who stopped sharing with us may connect only the CeyPass account they had */
+export const RECONNECT_SAME_ACCOUNT_MESSAGE =
+  "Connect the CeyPass account you used before. If you no longer have it, contact support.";
+
 export function ceyPassConnectMessage(code: string): string {
   switch (code) {
     case "ceypass_in_use":
       return "That CeyPass account is already used by another Bitcoin Deepa account.";
     case "ceypass_other_account":
       return "Your account is already connected to a different CeyPass account.";
+    case "ceypass_reconnect_same_account":
+      return RECONNECT_SAME_ACCOUNT_MESSAGE;
     case "not_configured":
       return "CeyPass isn't available right now.";
     case "rate_limited":

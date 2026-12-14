@@ -13,6 +13,7 @@ import { useUserMe } from "@/hooks/query/useUserMe";
 import { signInWithTelegram } from "@/hooks/useRegisterUser";
 import { ceyPassConnectMessage } from "@/lib/auth";
 import {
+  clearOnHold,
   ceyPassGateReason,
   clearCeyPassGate,
   getCeyPassGateSnapshot,
@@ -21,12 +22,15 @@ import {
   type CeyPassGateReason,
 } from "@/lib/ceypass-gate";
 import { TELEGRAM_BOT_URL } from "@/lib/constants";
+import { queryKeys } from "@/lib/query-keys";
 import { FetchyError } from "@/lib/fetchy";
 import { haptic, usePlatform } from "@/platform";
 
 /** Where CeyPass sends them back to after connecting from the gate */
 export const GATE_RETURN_TO = "/dashboard?tab=wallet";
 const RETURN_PATH = "/dashboard";
+/** How often the on-hold screen asks again whether CeyPass restored the account */
+export const ON_HOLD_RECHECK_MS = 30_000;
 
 /**
  * Mini App only: while the backend requires CeyPass (lib/ceypass-gate.ts) and
@@ -52,7 +56,8 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
     getServerCeyPassGateSnapshot
   );
   const requiredByBackend = useCeyPassRequired(inMiniApp);
-  const { data: me } = useUserMe();
+  const meQuery = useUserMe();
+  const me = meQuery.data;
   const queryClient = useQueryClient();
   const toast = useToast();
   // A connect from the gate that failed comes back with ?ceypass_error=<code>
@@ -92,6 +97,38 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
       : inMiniApp
         ? fromState
         : null;
+  const onHold = reason === "on_hold";
+
+  // On hold: ask for the profile again now, every 30 s and on focus, so a
+  // restore lets them back in without a reload. `checkFrom` is when the
+  // latest ask began: invalidating cancels a fetch still in flight, so only a
+  // profile fetched after it may lift the hold (never one from before the 403).
+  const checkFrom = useRef<number | null>(null);
+  useEffect(() => {
+    if (!onHold) {
+      checkFrom.current = null;
+      return;
+    }
+    const check = () => {
+      checkFrom.current = Date.now();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.userMe });
+    };
+    check();
+    const timer = window.setInterval(check, ON_HOLD_RECHECK_MS);
+    window.addEventListener("focus", check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, [onHold, queryClient]);
+  const meUpdatedAt = meQuery.dataUpdatedAt;
+  const meState = me?.ceypass_state;
+  useEffect(() => {
+    const from = checkFrom.current;
+    if (!onHold || from === null || !me || meState === "on_hold") return;
+    if (meUpdatedAt >= from) clearOnHold();
+  }, [onHold, me, meState, meUpdatedAt]);
+
   if (!reason) return children;
   return (
     <GateScreen
@@ -152,6 +189,17 @@ function GateScreen({
       Open the bot chat
     </Button>
   );
+  const supportChat = (
+    <Button
+      variant="secondary"
+      onClick={() => {
+        haptic.impact("light");
+        platform.openTelegramLink(TELEGRAM_BOT_URL);
+      }}
+    >
+      Contact support
+    </Button>
+  );
 
   let title: string;
   let message: string;
@@ -160,6 +208,7 @@ function GateScreen({
   if (reason === "on_hold") {
     art = <BigEmoji src="/emoji/animated/exclamation-mark.webp" />;
     title = "Your account is on hold";
+    // Support runs in the bot chat (the app has no other channel)
     message = "Your CeyPass account is on hold. Contact support in the bot chat.";
   } else if (reason === "unavailable") {
     art = <BigEmoji src="/emoji/animated/microscope.webp" />;
@@ -229,10 +278,17 @@ function GateScreen({
             </p>
           )}
           {action}
-          <p className="text-ink3 mt-1 text-center text-[13px] leading-4 font-semibold">
-            You can still use Bitcoin Deepa in the bot chat
-          </p>
-          {botChat}
+          {reason === "on_hold" ? (
+            // On hold: the bot chat is only where support is, not a way to keep using it
+            supportChat
+          ) : (
+            <>
+              <p className="text-ink3 mt-1 text-center text-[13px] leading-4 font-semibold">
+                You can still use Bitcoin Deepa in the bot chat
+              </p>
+              {botChat}
+            </>
+          )}
         </>
       }
     >

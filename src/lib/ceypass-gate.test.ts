@@ -1,5 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { ceyPassGateReason, type CeyPassLoginStatus } from "@/lib/ceypass-gate";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  accountOnHold,
+  ceyPassGateReason,
+  ceyPassRequired,
+  clearCeyPassGate,
+  clearOnHold,
+  getCeyPassGateSnapshot,
+  setCeyPassLogin,
+  type CeyPassLoginStatus,
+} from "@/lib/ceypass-gate";
 
 const login = (status: CeyPassLoginStatus) => ({
   login: { status },
@@ -57,5 +66,34 @@ describe("ceyPassGateReason", () => {
     expect(ceyPassGateReason({ login: null, required: false, onHold: true }, false)).toBe(
       "on_hold"
     );
+  });
+});
+
+describe("clearOnHold", () => {
+  beforeEach(() => clearCeyPassGate());
+
+  it("drops the hold from a 403 and keeps everything else", () => {
+    setCeyPassLogin({ status: "connected" });
+    ceyPassRequired();
+    accountOnHold();
+    clearOnHold();
+    expect(getCeyPassGateSnapshot()).toEqual({
+      login: { status: "connected" },
+      required: true,
+      onHold: false,
+    });
+  });
+
+  it("a login that said on_hold now counts as connected", () => {
+    setCeyPassLogin({ status: "on_hold" });
+    clearOnHold();
+    expect(getCeyPassGateSnapshot().login).toEqual({ status: "connected" });
+  });
+
+  it("changes nothing when nothing is on hold", () => {
+    setCeyPassLogin({ status: "conflict", code: "ceypass_in_use" });
+    const before = getCeyPassGateSnapshot();
+    clearOnHold();
+    expect(getCeyPassGateSnapshot()).toBe(before);
   });
 });

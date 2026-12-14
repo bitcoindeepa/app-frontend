@@ -15,6 +15,8 @@
  * A member whose CeyPass account is on hold (CeyPass suspended it) gets the
  * login's `on_hold`, or 403 `account_on_hold` from any call, in the Mini App
  * and on the web: the gate shows "Your account is on hold" (no Connect).
+ * Once a fresh `GET /user/me` says it isn't on hold any more (CeyPass
+ * restored it), `clearOnHold` lets them back in without a reload.
  */
 
 export type CeyPassLoginStatus =
@@ -71,6 +73,21 @@ export function ceyPassRequired(): void {
 export function accountOnHold(): void {
   if (snapshot.onHold) return;
   emit({ ...snapshot, onHold: true });
+}
+
+/**
+ * A `GET /user/me` fetched after the hold began says it's over (CeyPass
+ * restored the account): drop the hold from the 403 and from the login (a
+ * held member is linked, so the login now counts as connected).
+ */
+export function clearOnHold(): void {
+  const loginHeld = snapshot.login?.status === "on_hold";
+  if (!snapshot.onHold && !loginHeld) return;
+  emit({
+    ...snapshot,
+    onHold: false,
+    login: loginHeld ? { status: "connected" } : snapshot.login,
+  });
 }
 
 /** CeyPass is connected now: let them in */

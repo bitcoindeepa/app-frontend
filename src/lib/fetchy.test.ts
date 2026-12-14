@@ -18,6 +18,11 @@ vi.mock("@/lib/app-lock", () => ({ passkeyRequired }));
 vi.mock("@/lib/ceypass-gate", () => ({ ceyPassRequired, accountOnHold }));
 
 import fetchy, { FetchyError } from "@/lib/fetchy";
+import {
+  getWalletMismatchAt,
+  resetWalletMismatch,
+  WALLET_MISMATCH_MESSAGE,
+} from "@/lib/wallet-mismatch";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -170,6 +175,28 @@ describe("what comes back", () => {
 });
 
 describe("errors", () => {
+  it("409 wallet_mismatch: says another tab switched wallet, and reads the wallet again", async () => {
+    resetWalletMismatch();
+    respond(409, { message: "Wallet mismatch", code: "wallet_mismatch" });
+
+    const error = await failure(fetchy.post("/p2p/send", { amount: 1 }));
+
+    expect(error.status).toBe(409);
+    expect(error.code).toBe("wallet_mismatch");
+    expect(error.message).toBe(WALLET_MISMATCH_MESSAGE);
+    expect(getWalletMismatchAt()).not.toBeNull();
+  });
+
+  it("another 409 isn't a wallet mismatch", async () => {
+    resetWalletMismatch();
+    respond(409, { message: "Your plan changed", code: "plan_changed" });
+
+    const error = await failure(fetchy.post("/subscription/payhere-link", {}));
+
+    expect(error.message).toBe("Your plan changed");
+    expect(getWalletMismatchAt()).toBeNull();
+  });
+
   it("throws the backend's message, status, code and body", async () => {
     const body = { message: "Not enough sats", code: "insufficient_balance", balance: 12 };
     respond(400, body);

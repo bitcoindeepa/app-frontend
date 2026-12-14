@@ -81,19 +81,28 @@ export function useRecipient(input: string) {
   return { username, valid, settled, ...query };
 }
 
-/** Send sats. On the web each send is approved with a passkey first (mandatory). */
-export function useP2pSend() {
+/**
+ * Send sats. On the web each send is approved with a passkey first
+ * (mandatory). `walletId`: the wallet the sheet shows (useWalletAtOpen); the
+ * backend refuses another (409 wallet_mismatch), and the approval is for it.
+ */
+export function useP2pSend(walletId?: string) {
   const queryClient = useQueryClient();
   const approve = usePasskeyApproval();
   return useMutation({
     mutationFn: async (input: P2pSendInput) => {
-      const headers = await approve({
-        action: "p2p_send",
-        to_telegram_id: input.to_telegram_id,
-        amount: input.amount,
-        idempotency_key: input.idempotency_key,
-      });
-      return fetchy.post<P2pTransfer>("/p2p/send", input, { headers });
+      const wallet = walletId ? { wallet_id: walletId } : {};
+      const headers = await approve(
+        {
+          action: "p2p_send",
+          to_telegram_id: input.to_telegram_id,
+          amount: input.amount,
+          idempotency_key: input.idempotency_key,
+          ...wallet,
+        },
+        { walletId }
+      );
+      return fetchy.post<P2pTransfer>("/p2p/send", { ...input, ...wallet }, { headers });
     },
     onSuccess: (transfer) => {
       queryClient.setQueryData(queryKeys.p2pTransfer(transfer.id), transfer);

@@ -97,6 +97,43 @@ describe("SellApproval", () => {
     });
   });
 
+  describe("several wallets", () => {
+    const wallets = {
+      wallets: [
+        { id: "w_tg", kind: "telegram", label: "@main_account", selected: true },
+        { id: "w_web", kind: "web", label: "Web wallet", selected: false },
+      ],
+      selected_wallet_id: "w_tg",
+    };
+
+    it("says which wallet pays: the sale's own", async () => {
+      backend("GET", "/wallets", wallets);
+      renderScreen(<SellApproval order={waiting({}, { walletId: "w_web" })} />);
+      expect(await screen.findByText("From your web wallet")).toBeTruthy();
+    });
+
+    it("never pays when the approval is for another wallet", async () => {
+      backend("GET", "/wallets", wallets);
+      backend("GET", "/passkey", passkeyStatus());
+      backend("POST", "/passkey/approve/options", {
+        challenge: "abc",
+        wallet: { id: "w_tg", kind: "telegram", label: "@main_account" },
+      });
+      const payments = backend("POST", "/sell/orders/ord_1/pay", sellOrder());
+      const { user } = renderScreen(<SellApproval order={waiting({}, { walletId: "w_web" })} />);
+
+      await user.click(payButton());
+
+      expect(
+        await screen.findByText(
+          "Your wallet changed in another tab. Check the wallet and try again."
+        )
+      ).toBeTruthy();
+      expect(authenticate).not.toHaveBeenCalled();
+      expect(payments).toHaveLength(0);
+    });
+  });
+
   describe("paying on the web", () => {
     it("asks for the passkey for this order, then pays", async () => {
       const approvals = withPasskey();

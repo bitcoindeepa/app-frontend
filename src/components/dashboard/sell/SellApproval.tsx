@@ -6,6 +6,7 @@ import { useToast } from "@/components/ui/toast";
 import { ReloginPrompt } from "@/components/auth/ReloginPrompt";
 import { useCancelSell, usePaySell, type SellOrder } from "@/hooks/query/useSell";
 import { useSecondsLeft } from "@/hooks/useSecondsLeft";
+import { useWalletList, walletFromText } from "@/hooks/query/useWallets";
 import { TELEGRAM_BOT_URL } from "@/lib/constants";
 import { PasskeyStepError } from "@/lib/passkey";
 import { FetchyError } from "@/lib/fetchy";
@@ -80,7 +81,10 @@ const fmtCountdown = (seconds: number) =>
 export function SellApproval({ order }: { order: SellOrder }) {
   const platform = usePlatform();
   const toast = useToast();
-  const pay = usePaySell(order.id);
+  const pay = usePaySell(order.id, order.walletId);
+  // Several wallets: say which one pays (the sale's own)
+  const wallets = useWalletList();
+  const from = wallets.length > 1 ? wallets.find((w) => w.id === order.walletId) : undefined;
   const { cancel: onCancel, mutation: cancel } = useCancelSale(order.id);
   const [prompt, setPrompt] = useState(false);
   const collect = order.collect;
@@ -117,7 +121,7 @@ export function SellApproval({ order }: { order: SellOrder }) {
       haptic.notify("error");
       toast({ type: "error", title: "Payment failed", description: err.message });
     }
-  }, [pay, toast]);
+  }, [pay, toast, setPrompt]);
 
   if (!collect) return null;
   const pending = collect.state === "pending";
@@ -135,6 +139,9 @@ export function SellApproval({ order }: { order: SellOrder }) {
           {fmtCountdown(secondsLeft)} left to approve. After that the sale is cancelled and nothing
           is sold.
         </p>
+      )}
+      {payHere && from && (
+        <p className="text-ink2 text-center text-[13px] font-semibold">{walletFromText(from)}</p>
       )}
       {payHere && (
         <Button

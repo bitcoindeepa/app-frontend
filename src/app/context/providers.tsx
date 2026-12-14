@@ -12,6 +12,7 @@ import { useToast } from "@/components/ui/toast";
 import { TELEGRAM_BOT_URL } from "@/lib/constants";
 import { walletJoinErrorMessage } from "@/lib/auth";
 import { CeyPassGate } from "@/components/auth/CeyPassGate";
+import { useRefreshOnWalletMismatch } from "@/hooks/query/useWallets";
 import ThemeProvider from "./theme";
 
 // Signs the Telegram user in on launch (and after the session ends),
@@ -50,6 +51,12 @@ function BotWalletOnLaunch() {
   return null;
 }
 
+/** Another tab switched wallet (409 wallet_mismatch): read the wallet again */
+function WalletMismatchRefresh() {
+  useRefreshOnWalletMismatch();
+  return null;
+}
+
 function makeQueryClient() {
   return new QueryClient({
     defaultOptions: {
@@ -80,6 +87,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
         <QueryClientProvider client={queryClient}>
           {/* Needs the query client (useSession). */}
           <RegisterUserOnLaunch />
+          <WalletMismatchRefresh />
           <ToastProvider>
             <BotWalletOnLaunch />
             <OfflineBanner />

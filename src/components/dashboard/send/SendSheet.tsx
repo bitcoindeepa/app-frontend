@@ -18,6 +18,7 @@ import { ReloginPrompt } from "@/components/auth/ReloginPrompt";
 import { isTransferInProgress, SendTransferStatus } from "./SendTransferStatus";
 import { useP2pMe, useP2pSend, useP2pTransfer, useRecipient } from "@/hooks/query/useP2p";
 import { useUserMe } from "@/hooks/query/useUserMe";
+import { useWalletAtOpen, useWalletList } from "@/hooks/query/useWallets";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { Spinner } from "@/components/ui/button";
 import { useSheets } from "@/components/dashboard/sheets";
@@ -67,7 +68,10 @@ export default function SendSheet({
   useEffect(() => {
     if (open) void refetchMe();
   }, [open, refetchMe]);
-  const send = useP2pSend();
+  // The wallet the sats leave from: the one shown when the sheet opened
+  const shownWallet = useWalletAtOpen(open);
+  const severalWallets = useWalletList().length > 1;
+  const send = useP2pSend(shownWallet?.id);
   const { currentBtcPrice } = useWalletMetrics();
   const { transactions: botTxs } = useBotTransactionHistory({ enabled: open });
 
@@ -415,6 +419,7 @@ export default function SendSheet({
         <KeyValueList
           className="mb-3"
           rows={[
+            ...(severalWallets && shownWallet ? [{ k: "From", v: shownWallet.label }] : []),
             { k: "To", v: recipientLabel(recipient) },
             { k: "Amount", v: fmtSatsUnit(sats) },
             ...(rate > 0 ? [{ k: "Value", v: `≈ ${fmtLkrCurrency(lkrFor(sats))}` }] : []),

@@ -14,6 +14,8 @@
  * - A 403 ceypass_required shows the Mini App's CeyPass gate (lib/ceypass-gate.ts).
  * - A 403 account_on_hold shows its on-hold screen (Mini App and web).
  * - A 409 wallet_required (web, no wallet yet) asks them to set one up (lib/wallet-setup.ts).
+ * - A 409 wallet_mismatch (another tab switched wallet) says so and reads the
+ *   wallet again (lib/wallet-mismatch.ts).
  * - Throws FetchyError (message + HTTP status) on non-OK responses, so TanStack
  *   Query sees them as errors.
  * - Bypasses the browser HTTP cache — TanStack Query owns caching.
@@ -25,6 +27,7 @@ import { getMiniAppToken, onUnauthorized } from "@/lib/auth";
 import { passkeyRequired } from "@/lib/app-lock";
 import { accountOnHold, ceyPassRequired } from "@/lib/ceypass-gate";
 import { walletRequired } from "@/lib/wallet-setup";
+import { WALLET_MISMATCH_MESSAGE, walletMismatch } from "@/lib/wallet-mismatch";
 
 type FetchOptions = Omit<RequestInit, "headers" | "body"> & {
   headers?: Record<string, string>;
@@ -111,13 +114,19 @@ async function request<T>(
   if (backend && response.status === 409 && code === "wallet_required") {
     walletRequired();
   }
+  // The wallet this screen shows isn't the session's any more (switched in
+  // another tab): nothing moved. Every screen shows this message.
+  const mismatch = backend && response.status === 409 && code === "wallet_mismatch";
+  if (mismatch) walletMismatch();
 
   if (!response.ok) {
     const body = data as { message?: string | string[]; code?: unknown } | undefined;
     const raw = body?.message;
     const message = Array.isArray(raw) ? raw.join(", ") : raw;
     throw new FetchyError(
-      message || `Request failed with status ${response.status}`,
+      mismatch
+        ? WALLET_MISMATCH_MESSAGE
+        : message || `Request failed with status ${response.status}`,
       response.status,
       typeof body?.code === "string" ? body.code : undefined,
       data

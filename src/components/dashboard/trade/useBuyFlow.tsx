@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { KeyValueList } from "@/components/ui/section";
 import { useBuyPrice, useCreateBuyLink } from "@/hooks/query/useBuy";
+import { useWalletAtOpen } from "@/hooks/query/useWallets";
 import { type CheckoutDetailField, checkoutDetailsMissing } from "@/hooks/query/useCheckoutDetails";
 import { CheckoutDetailsForm } from "@/components/checkout/CheckoutDetailsForm";
 import { estimateBuy } from "@/lib/buy";
@@ -48,7 +49,9 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
     refetch: refetchPrice,
     isFetching: priceFetching,
   } = useBuyPrice(open);
-  const createLink = useCreateBuyLink();
+  // The wallet the sats go to: the one shown when the sheet opened
+  const shownWallet = useWalletAtOpen(open);
+  const createLink = useCreateBuyLink(shownWallet?.id);
   const { reset: resetCreateLink } = createLink;
   const redirectToPayHere = usePayHereRedirect();
 

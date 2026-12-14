@@ -97,11 +97,13 @@ export function useBuyOrder(id: string | null) {
   return useQuery({ ...buyOrderOptions(id ?? ""), enabled: isAuthed && isBuyOrderId(id) });
 }
 
-export function useCreateBuyLink() {
+/** `walletId`: the wallet the screen shows (useWalletAtOpen); the backend refuses another (409 wallet_mismatch) */
+export function useCreateBuyLink(walletId?: string) {
   return useMutation({
     mutationFn: (amountLkr: number) =>
-      fetchy.post<{ link: string; order_id: string }, { amount_lkr: number }>("/buy/payhere-link", {
-        amount_lkr: amountLkr,
-      }),
+      fetchy.post<{ link: string; order_id: string }, { amount_lkr: number; wallet_id?: string }>(
+        "/buy/payhere-link",
+        { amount_lkr: amountLkr, ...(walletId ? { wallet_id: walletId } : {}) }
+      ),
   });
 }

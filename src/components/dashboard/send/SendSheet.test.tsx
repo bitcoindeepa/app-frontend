@@ -332,6 +332,58 @@ describe("SendSheet", () => {
       expect(screen.getByText("Delivered to Kasun P. (@kasun_77)")).toBeTruthy();
     });
 
+    it("several wallets: says which one the sats leave from, and sends from it", async () => {
+      wallet();
+      backend("GET", "/wallets", {
+        wallets: [
+          { id: "w_tg", kind: "telegram", label: "@main_account", selected: true },
+          { id: "w_web", kind: "web", label: "Web wallet", selected: false },
+        ],
+        selected_wallet_id: "w_tg",
+      });
+      const approvals = withPasskey();
+      const sends = backend("POST", "/p2p/send", p2pTransfer());
+      backend("GET", "/p2p/transfers/tr_12345678abcd", p2pTransfer());
+      const { user } = await open();
+      await review(user);
+
+      expect(await screen.findByText("@main_account")).toBeTruthy();
+      await user.click(sendButton());
+
+      expect(await screen.findByText("Sending")).toBeTruthy();
+      expect(sends[0].body).toMatchObject({ wallet_id: "w_tg" });
+      expect(approvals[0].body).toMatchObject({ wallet_id: "w_tg" });
+    });
+
+    it("says so when another tab switched wallet, and sends nothing", async () => {
+      wallet();
+      backend("GET", "/wallets", {
+        wallets: [
+          { id: "w_tg", kind: "telegram", label: "@main_account", selected: true },
+          { id: "w_web", kind: "web", label: "Web wallet", selected: false },
+        ],
+        selected_wallet_id: "w_tg",
+      });
+      backend("GET", "/passkey", passkeyStatus());
+      backend(
+        "POST",
+        "/passkey/approve/options",
+        failWith(409, "Wallet mismatch", "wallet_mismatch")
+      );
+      const sends = backend("POST", "/p2p/send", p2pTransfer());
+      const { user } = await open();
+      await review(user);
+
+      await user.click(sendButton());
+
+      expect(
+        await screen.findByText(
+          "Your wallet changed in another tab. Check the wallet and try again."
+        )
+      ).toBeTruthy();
+      expect(sends).toHaveLength(0);
+    });
+
     it("sends the note along when there is one", async () => {
       wallet();
       withPasskey();

@@ -41,6 +41,11 @@ export interface SellOrder {
   failureReason: string | null;
   createdAt: string;
   completedAt: string | null;
+  /**
+   * The wallet the sale is from; null for a sale from before wallets (the
+   * member's primary wallet). /sell/orders lists every wallet's sales.
+   */
+  walletId?: string | null;
   /** While COLLECTING: the user approves the payment of the sats */
   collect: SellCollect | null;
 }
@@ -192,9 +197,11 @@ export function useRefreshWhenSalesSettle(sales: SellOrder[]) {
   }, [settled, queryClient]);
 }
 
-export function useSellQuote() {
+/** `walletId`: the wallet the screen shows (useWalletAtOpen); the sale collects from it */
+export function useSellQuote(walletId?: string) {
   return useMutation({
-    mutationFn: (sats: number) => fetchy.post<SellOrder>("/sell/quote", { sats }),
+    mutationFn: (sats: number) =>
+      fetchy.post<SellOrder>("/sell/quote", { sats, ...(walletId ? { wallet_id: walletId } : {}) }),
   });
 }
 
@@ -216,14 +223,17 @@ function useInvalidateAfterSale() {
 /**
  * Pay a confirmed sale from the app, as the signed-in user. 401
  * relogin_required: the bot hasn't linked the user yet, so log in again.
+ * `walletId`: the sale's own wallet (`order.walletId`), checked against the
+ * one the passkey approval names.
  */
-export function usePaySell(id: string) {
+export function usePaySell(id: string, walletId?: string | null) {
   const refresh = useInvalidateAfterSale();
   const approve = usePasskeyApproval();
   return useMutation({
     // On the web each payment is approved with a passkey first (mandatory)
     mutationFn: async () => {
-      const headers = await approve({ action: "sell_pay", order_id: id });
+      // The approval names the wallet the sats leave from: the sale's own
+      const headers = await approve({ action: "sell_pay", order_id: id }, { walletId });
       return fetchy.post<SellOrder>(`/sell/orders/${id}/pay`, undefined, { headers });
     },
     onSuccess: (order) => refresh(order),

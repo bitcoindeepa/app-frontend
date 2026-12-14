@@ -24,6 +24,7 @@ import { openMiniApp } from "@/lib/open-mini-app";
 import { queryKeys } from "@/lib/query-keys";
 import { telegramStep } from "@/lib/telegram-step";
 import { useCeyPassKyc, useConnectCeyPass } from "@/hooks/query/useCeyPass";
+import { useCreateWebWallet } from "@/hooks/query/useWallets";
 import { useToast } from "@/components/ui/toast";
 import { ceyPassConnectMessage } from "@/lib/auth";
 import { FetchyError } from "@/lib/fetchy";
@@ -68,6 +69,7 @@ export function GetStartedCard({ hasSats }: { hasSats: boolean }) {
   const platform = usePlatform();
   const queryClient = useQueryClient();
   const answerTelegram = useAnswerTelegramQuestion();
+  const createWebWallet = useCreateWebWallet();
 
   // Web only: a member who joined on the web may already have a Bitcoin Deepa
   // wallet in Telegram. Opening the Mini App once links the two, so it comes
@@ -313,6 +315,8 @@ export function GetStartedCard({ hasSats }: { hasSats: boolean }) {
                       haptic.impact("light");
                       if (memberId) telegramStep.markNo(memberId);
                       answerTelegram.mutate("no");
+                      // Same as the popup's "No": their choice of a web wallet
+                      if (me?.wallet_status === "none") createWebWallet.mutate();
                     }}
                     className="text-ink3 border-0 bg-transparent p-0 text-[12px] leading-4 underline underline-offset-2"
                   >

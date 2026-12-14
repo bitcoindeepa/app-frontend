@@ -6,6 +6,7 @@ import fetchy from "@/lib/fetchy";
 import { queryKeys } from "@/lib/query-keys";
 import { normalizeUsername, USERNAME_RE } from "@/lib/username";
 import { useDebounced } from "@/hooks/useDebounced";
+import type { WalletView } from "@/hooks/query/useWallets";
 
 /** GET /user/me — the backend's user row (only the fields we show). */
 export interface UserMe {
@@ -43,6 +44,14 @@ export interface UserMe {
    * e.g. r•••@gmail.com; null if CeyPass couldn't say). Null otherwise.
    */
   telegram_link?: { status: "other_ceypass"; email_hint: string | null } | null;
+  /**
+   * `none`: a web member without a wallet yet (WalletSetup: Link Telegram,
+   * or Use a web wallet); money actions answer 409 wallet_required until
+   * then. Missing on an older backend (counts as ready)
+   */
+  wallet_status?: "none" | "ready";
+  /** The wallet this session works with (Mini App: its Telegram account; web: the selected one) */
+  wallet?: WalletView | null;
 }
 
 /** Connected to CeyPass, and the link still works (not `needs_reconnect`) */

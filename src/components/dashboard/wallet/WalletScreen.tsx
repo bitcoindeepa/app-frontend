@@ -3,6 +3,8 @@
 import { TotalValueCard } from "./TotalValueCard";
 import { QuickActions } from "./QuickActions";
 import { GetStartedCard } from "./GetStartedCard";
+import { WalletSetupCard } from "./WalletSetup";
+import { WalletSwitcher, usePlanWalletNote } from "./WalletSwitcher";
 import { PlanSummaryCard } from "./PlanSummaryCard";
 import { PerformanceGrid } from "./PerformanceGrid";
 import { PortfolioChart } from "./PortfolioChart";
@@ -18,6 +20,7 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
   const { currency, toggle: toggleCurrency } = useDisplayCurrency();
   const { subscription, subscriptionLoading } = useUser();
   const { openCalculator } = useSheets();
+  const planWalletNote = usePlanWalletNote(subscription?.walletId);
 
   const {
     transactions,
@@ -47,6 +50,9 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
 
   return (
     <div className="stagger flex w-full flex-col gap-5">
+      {/* Web, several wallets: the balance below is the selected one's */}
+      <WalletSwitcher />
+
       <TotalValueCard
         totalLkr={totalLkr}
         totalSats={totalSats}
@@ -66,12 +72,16 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
 
       <QuickActions />
 
+      {/* Web, no wallet yet: Link Telegram, or Use a web wallet */}
+      <WalletSetupCard />
+
       {!isLoading && <GetStartedCard hasSats={totalSats > 0} />}
 
       <PlanSummaryCard
         subscription={subscription}
         lastRewardAt={lastReward}
         isLoading={subscriptionLoading}
+        walletNote={planWalletNote}
       />
 
       {news}

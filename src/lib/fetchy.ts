@@ -13,6 +13,7 @@
  *   asks for the passkey, then the user can retry.
  * - A 403 ceypass_required shows the Mini App's CeyPass gate (lib/ceypass-gate.ts).
  * - A 403 account_on_hold shows its on-hold screen (Mini App and web).
+ * - A 409 wallet_required (web, no wallet yet) asks them to set one up (lib/wallet-setup.ts).
  * - Throws FetchyError (message + HTTP status) on non-OK responses, so TanStack
  *   Query sees them as errors.
  * - Bypasses the browser HTTP cache — TanStack Query owns caching.
@@ -23,6 +24,7 @@ import { API_BASE_URL } from "@/lib/constants";
 import { getMiniAppToken, onUnauthorized } from "@/lib/auth";
 import { passkeyRequired } from "@/lib/app-lock";
 import { accountOnHold, ceyPassRequired } from "@/lib/ceypass-gate";
+import { walletRequired } from "@/lib/wallet-setup";
 
 type FetchOptions = Omit<RequestInit, "headers" | "body"> & {
   headers?: Record<string, string>;
@@ -104,6 +106,10 @@ async function request<T>(
   // CeyPass put their account on hold (Mini App and web): the gate says so
   if (backend && response.status === 403 && code === "account_on_hold") {
     accountOnHold();
+  }
+  // Web: a money action before they chose a wallet: "Set up your wallet"
+  if (backend && response.status === 409 && code === "wallet_required") {
+    walletRequired();
   }
 
   if (!response.ok) {

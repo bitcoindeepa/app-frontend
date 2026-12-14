@@ -6,7 +6,9 @@ import { userMe, walletSummary } from "@/test/fixtures";
 import { INIT_DATA, setPlatform, telegramPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
-import { signInWeb, signOut } from "@/test/session";
+import { signInMiniApp, signInWeb, signOut } from "@/test/session";
+import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
+import { WALLET_SETUP_TEXT } from "@/components/dashboard/wallet/WalletSetup";
 import type { DCSummary } from "@/lib/types";
 import { WalletScreen } from "@/components/dashboard/wallet/WalletScreen";
 
@@ -439,5 +441,135 @@ describe("the wallet", () => {
     expect(screen.queryByRole("button", { name: /^Balance/ })).toBeNull();
     expect(screen.queryByText(/0\s*sats/)).toBeNull();
     expect(screen.queryByText("Your first sats are one tap away")).toBeNull();
+  });
+});
+
+describe("several wallets (one CeyPass account)", () => {
+  const TG = { id: "w_tg", kind: "telegram", label: "@cmnisal" };
+  const WEB = { id: "w_web", kind: "web", label: "Web wallet" };
+  const list = (selected: string, wallets = [TG, WEB]) => ({
+    wallets: wallets.map((w) => ({ ...w, selected: w.id === selected })),
+    selected_wallet_id: selected,
+  });
+  const PLAN = {
+    payhere_sub_id: "sub_1",
+    package_id: "pkg_w1",
+    package_name: "Shrimp Weekly",
+    frequency: "weekly",
+    dca_price: 1000,
+    subscription_start_date: "2026-10-01T04:30:00Z",
+    next_billing_date: "2026-12-03T04:30:00Z",
+    created_at: "2026-10-01T04:30:00Z",
+    updated_at: "2026-11-19T04:30:00Z",
+    is_active: true,
+    wallet_id: "w_tg",
+  };
+
+  it("web: switches wallets and reads everything again for the new one", async () => {
+    member();
+    backend("GET", "/wallets", list("w_tg"));
+    const selects = backend("POST", "/wallets/select", list("w_web"));
+    const { user } = await open();
+
+    const chip = await screen.findByRole("button", { name: /^Wallet: @cmnisal/ });
+    let summaries = 0;
+    backend("GET", "/transaction/dca-summary", () => {
+      summaries++;
+      return walletSummary({ total_balance: 7_000 });
+    });
+    await user.click(chip);
+    await user.click(await screen.findByRole("button", { name: /Web wallet/ }));
+
+    await waitFor(() => expect(selects).toHaveLength(1));
+    expect(selects[0].body).toEqual({ wallet_id: "w_web" });
+    // Only the selected wallet's balance
+    await waitFor(() => expect(summaries).toBeGreaterThan(0));
+    await waitFor(() =>
+      expect(balance().getAttribute("aria-label")).toBe("Balance 7,000 sats. Tap to switch units")
+    );
+    expect(screen.getByRole("button", { name: /^Wallet: Web wallet/ })).toBeTruthy();
+  });
+
+  it("web: no switcher with a single wallet", async () => {
+    member();
+    const lists = backend("GET", "/wallets", list("w_tg", [TG]));
+    await open();
+    await waitFor(() => expect(lists).toHaveLength(1));
+    expect(screen.queryByRole("button", { name: /^Wallet:/ })).toBeNull();
+  });
+
+  it("Mini App: no switcher (it's always its own Telegram account)", async () => {
+    signOut();
+    setPlatform(telegramPlatform());
+    await signInMiniApp();
+    member();
+    const lists = backend("GET", "/wallets", list("w_tg"));
+    await open();
+    await waitFor(() => expect(lists).toHaveLength(1));
+    expect(screen.queryByRole("button", { name: /^Wallet:/ })).toBeNull();
+  });
+
+  it("says which wallet the plan pays into", async () => {
+    member();
+    backend("GET", "/subscription/current", PLAN);
+    backend("GET", "/wallets", list("w_web"));
+    await open();
+    expect(await screen.findByText(/on @cmnisal/)).toBeTruthy();
+  });
+
+  it("no wallet note with a single wallet", async () => {
+    member();
+    backend("GET", "/subscription/current", PLAN);
+    const lists = backend("GET", "/wallets", list("w_tg", [TG]));
+    await open();
+    await waitFor(() => expect(lists).toHaveLength(1));
+    expect(screen.queryByText(/on @cmnisal/)).toBeNull();
+  });
+
+  describe("Set up your wallet", () => {
+    it("web, no wallet yet: Use a web wallet makes it, and the card goes", async () => {
+      member();
+      let status: "none" | "ready" = "none";
+      backend("GET", "/user/me", () => userMe({ wallet_status: status, wallet: null }));
+      backend("GET", "/wallets", { wallets: [], selected_wallet_id: null });
+      backend("POST", "/user/telegram-link-ticket", { start_param: "wl_abc" });
+      const made = backend("POST", "/wallets/web", () => {
+        status = "ready";
+        return list("w_web", [WEB]);
+      });
+      const { user } = await open();
+
+      expect(await screen.findByText("Set up your wallet")).toBeTruthy();
+      expect(screen.getByText(WALLET_SETUP_TEXT)).toBeTruthy();
+      // Link Telegram opens the Mini App with the one-time ticket
+      await waitFor(() =>
+        expect(screen.getByRole("link", { name: /Link Telegram/ }).getAttribute("href")).toBe(
+          `${TELEGRAM_MINI_APP_URL}?startapp=wl_abc`
+        )
+      );
+
+      await user.click(screen.getByRole("button", { name: "Use a web wallet" }));
+      await waitFor(() => expect(made).toHaveLength(1));
+      await waitFor(() => expect(screen.queryByText("Set up your wallet")).toBeNull());
+    });
+
+    it("not shown once they have a wallet", async () => {
+      member();
+      const me = backend("GET", "/user/me", userMe({ wallet_status: "ready" }));
+      await open();
+      await waitFor(() => expect(me.length).toBeGreaterThan(0));
+      expect(screen.queryByText("Set up your wallet")).toBeNull();
+    });
+
+    it("Mini App: never shown", async () => {
+      signOut();
+      setPlatform(telegramPlatform());
+      await signInMiniApp();
+      member();
+      const me = backend("GET", "/user/me", userMe({ wallet_status: "none" }));
+      await open();
+      await waitFor(() => expect(me.length).toBeGreaterThan(0));
+      expect(screen.queryByText("Set up your wallet")).toBeNull();
+    });
   });
 });

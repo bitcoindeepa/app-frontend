@@ -20,6 +20,8 @@ interface RawSubscription {
   updated_at: string;
   is_active: boolean;
   user_id?: string;
+  /** Missing on an older backend */
+  wallet_id?: string | null;
 }
 
 export const subscriptionCurrentOptions = () =>
@@ -47,6 +49,7 @@ export const subscriptionCurrentOptions = () =>
         packageId: sub.package_id,
         userId: sub.user_id,
         payhereSubId: sub.payhere_sub_id,
+        walletId: sub.wallet_id ?? null,
       };
     },
   });

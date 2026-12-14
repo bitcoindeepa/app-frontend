@@ -56,6 +56,8 @@ export interface Subscription {
   packageId?: string;
   userId?: string;
   payhereSubId?: string;
+  /** The wallet the plan pays into (multi-wallet); null/undefined: the member's first one */
+  walletId?: string | null;
 }
 
 export type ActivityType =

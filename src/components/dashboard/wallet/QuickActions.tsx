@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import { haptic } from "@/platform";
 import { useSheets } from "@/components/dashboard/sheets";
+import { SELL_DISABLED } from "@/lib/kill-switch";
 
 const ICONS = {
   buy: <path d="M12 5v14M19 12l-7 7-7-7" />,
@@ -33,6 +34,8 @@ export function QuickActions() {
       <Action
         icon={ICONS.sell}
         label="Sell"
+        // Paused: greyed out but still tappable, so the toast can say why.
+        dim={SELL_DISABLED}
         onClick={() => {
           haptic.impact("light");
           openTrade("sell");
@@ -57,11 +60,14 @@ function Action({
   label,
   onClick,
   soon,
+  dim,
 }: {
   icon: React.ReactNode;
   label: string;
   onClick?: () => void;
   soon?: boolean;
+  /** Greyed out like "soon", but still tappable. */
+  dim?: boolean;
 }) {
   return (
     <button
@@ -71,7 +77,7 @@ function Action({
       aria-label={soon ? `${label}, coming soon` : undefined}
       className={cn(
         "press bg-tile relative flex h-[55px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border-0 px-1 py-1.5 text-[11px] leading-[13px] font-medium",
-        soon ? "text-on-disabled" : "text-on-tile"
+        soon || dim ? "text-on-disabled" : "text-on-tile"
       )}
     >
       {soon && (
@@ -83,7 +89,7 @@ function Action({
         </span>
       )}
       <svg
-        className={cn("size-7", soon && "opacity-55")}
+        className={cn("size-7", (soon || dim) && "opacity-55")}
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"

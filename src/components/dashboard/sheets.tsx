@@ -2,6 +2,8 @@
 
 import { createContext, use, useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import { useToast } from "@/components/ui/toast";
+import { SELL_DISABLED, SELL_PAUSED_TOAST } from "@/lib/kill-switch";
 
 export type TradeKind = "buy" | "sell";
 
@@ -53,9 +55,14 @@ export function SheetsProvider({ children }: { children: React.ReactNode }) {
     setSettingsMounted(true);
     setSettingsOpen(true);
   }, []);
+  const toast = useToast();
   const openTrade = useCallback(
-    (kind: TradeKind) => setTrade((t) => ({ open: true, kind, key: (t?.key ?? 0) + 1 })),
-    []
+    (kind: TradeKind) => {
+      // Selling paused (lib/kill-switch): say so instead of opening the sheet.
+      if (kind === "sell" && SELL_DISABLED) return void toast(SELL_PAUSED_TOAST);
+      setTrade((t) => ({ open: true, kind, key: (t?.key ?? 0) + 1 }));
+    },
+    [toast]
   );
 
   const openSend = useCallback(() => setSend((s) => ({ open: true, key: (s?.key ?? 0) + 1 })), []);

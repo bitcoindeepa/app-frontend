@@ -9,6 +9,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { p2pPollInterval, type P2pMe, type P2pRecipient, type P2pTransfer } from "@/lib/p2p";
 import { useDebounced } from "@/hooks/useDebounced";
 import { normalizeUsername, USERNAME_RE } from "@/lib/username";
+import { track } from "@/lib/analytics";
 
 export interface P2pSendInput {
   to_telegram_id: number;
@@ -97,6 +98,8 @@ export function useP2pSend() {
     },
     onSuccess: (transfer) => {
       queryClient.setQueryData(queryKeys.p2pTransfer(transfer.id), transfer);
+      // No amount, recipient or transfer id.
+      track("send_completed");
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.walletSummary });

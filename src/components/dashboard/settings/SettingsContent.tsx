@@ -26,6 +26,7 @@ import { PayoutAccountSection } from "./PayoutAccountSection";
 import { PasskeySection } from "./PasskeySection";
 import { CeyPassRow } from "./CeyPassRow";
 import { useCeyPassEnabled } from "@/hooks/query/useCeyPass";
+import { analyticsOn, setConsent, useConsent } from "@/lib/analytics";
 
 type KycStatus = NonNullable<User["kycStatus"]>;
 
@@ -155,6 +156,26 @@ function IdentityRow({ onVerify }: { onVerify: () => void }) {
   );
 }
 
+/** Change the analytics choice made in the banner. The loader starts or stops the tools. */
+function AnalyticsRow() {
+  const consent = useConsent();
+  if (!analyticsOn) return null;
+  return (
+    <ListRow
+      icon={<Icon name="globe" className="text-ink2" />}
+      title="Share usage analytics"
+      subtitle="Anonymous, never amounts, accounts or names"
+      after={
+        <Switch
+          label="Share usage analytics"
+          checked={consent === "accepted"}
+          onCheckedChange={(on) => setConsent(on ? "accepted" : "declined")}
+        />
+      }
+    />
+  );
+}
+
 /**
  * Profile & settings, shared by the avatar sheet and the /dashboard/profile
  * page. `onNavigate` runs before leaving for another route (the sheet closes
@@ -221,6 +242,7 @@ export function SettingsContent({
             subtitle="Mask amounts on screen"
             after={<Switch label="Hide balances" checked={!visible} onCheckedChange={toggle} />}
           />
+          <AnalyticsRow />
         </List>
       </Section>
 

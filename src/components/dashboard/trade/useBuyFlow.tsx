@@ -24,6 +24,7 @@ import {
 } from "./DualAmount";
 import { ErrorRow, ReviewHeader, WarningRow } from "./parts";
 import { verifyCopy } from "./verify-copy";
+import { track } from "@/lib/analytics";
 
 const PRESETS = [1_000, 2_500, 5_000, 10_000];
 
@@ -128,6 +129,8 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
     haptic.impact("medium");
     createLink.mutate(parsed.data, {
       onSuccess: ({ link, order_id }) => {
+        // Before the redirect, which leaves the app. No amount or order id.
+        track("buy_checkout_started");
         if (redirectToPayHere(link)) {
           checkoutOrderId.current = order_id;
           haptic.notify("success");

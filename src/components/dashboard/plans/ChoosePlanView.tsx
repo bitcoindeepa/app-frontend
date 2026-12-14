@@ -37,6 +37,7 @@ import { type CheckoutDetailField, checkoutDetailsMissing } from "@/hooks/query/
 import { CheckoutDetailsForm } from "@/components/checkout/CheckoutDetailsForm";
 import { haptic, useBackButton } from "@/platform";
 import type { SubscriptionPlan } from "@/lib/types";
+import { track } from "@/lib/analytics";
 
 type PlanDuration = SubscriptionPlan["type"];
 
@@ -152,6 +153,8 @@ export function ChoosePlanView({ asTab = false }: { asTab?: boolean }) {
       );
 
       if (!result.link) throw new Error("No payment link in response");
+      // Before the redirect, which leaves the app. No plan name or price.
+      track("plan_checkout_started", { kind: switching ? "switch" : "new" });
       haptic.notify("success");
       redirectToPayHereViaPage(result.link);
     } catch (err) {

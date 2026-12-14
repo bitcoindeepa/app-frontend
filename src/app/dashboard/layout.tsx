@@ -12,6 +12,7 @@ import { useSession } from "@/hooks/useSession";
 import { useAppLock } from "@/hooks/useAppLock";
 import { PasskeyLock } from "@/components/passkey/PasskeyLock";
 import { TelegramQuestionSheet } from "@/components/dashboard/TelegramQuestionSheet";
+import { AnalyticsConsentBanner } from "@/components/analytics/AnalyticsConsentBanner";
 import WalletLoading from "./loading";
 import ActivityLoading from "./activity/loading";
 import NewsLoading from "./news/loading";
@@ -87,6 +88,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {appLocked && <PasskeyLock />}
       {/* Web: "Already use Bitcoin Deepa in Telegram?", asked once */}
       {!appLocked && status === "authenticated" && <TelegramQuestionSheet />}
+      {/* Analytics consent, a little while after they arrive; never over the lock */}
+      {!appLocked && status === "authenticated" && <AnalyticsConsentBanner />}
       <div
         inert={appLocked}
         aria-hidden={appLocked || undefined}

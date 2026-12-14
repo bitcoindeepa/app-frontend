@@ -10,6 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { celebrate } from "@/lib/celebrate";
 import { queryKeys } from "@/lib/query-keys";
 import { haptic } from "@/platform";
+import { trackOnce } from "@/lib/analytics";
 
 /** When to refetch the plan after landing here, until the webhook has landed. */
 const PLAN_REFRESH_DELAYS_MS = [5_000, 10_000, 20_000, 30_000];
@@ -19,6 +20,8 @@ function PlanPaymentSuccess() {
   useEffect(() => {
     haptic.notify("success");
     void celebrate();
+    // PayHere sent them back paid. Once per landing: a reload isn't another plan.
+    trackOnce("subscription_started", window.location.search || "plan", { visit: true });
   }, []);
 
   // A new plan, or a switch that retires the old one: don't show the cached

@@ -13,6 +13,7 @@ import {
   type SessionStatus,
 } from "@/lib/auth";
 import { usePlatform } from "@/platform";
+import { forgetPushOnLogout } from "@/lib/push";
 
 export type { SessionStatus };
 
@@ -48,12 +49,14 @@ export function useSession() {
   /** Throws when the backend didn't confirm it (the session is still on) */
   const logout = useCallback(
     async (everywhere = false) => {
+      // While the session still works: stop this device's notifications
+      if (kind === "web") await forgetPushOnLogout();
       await logoutSession(everywhere);
       // Drop every cached query so the next account starts clean.
       queryClient.clear();
       router.replace("/");
     },
-    [queryClient, router]
+    [kind, queryClient, router]
   );
 
   return {

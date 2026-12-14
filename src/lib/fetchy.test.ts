@@ -6,6 +6,7 @@ const env = vi.hoisted(() => ({ apiBaseUrl: "https://api.test", token: null as s
 const onUnauthorized = vi.hoisted(() => vi.fn());
 const passkeyRequired = vi.hoisted(() => vi.fn());
 const ceyPassRequired = vi.hoisted(() => vi.fn());
+const accountOnHold = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/constants", () => ({
   get API_BASE_URL() {
@@ -14,7 +15,7 @@ vi.mock("@/lib/constants", () => ({
 }));
 vi.mock("@/lib/auth", () => ({ getMiniAppToken: () => env.token, onUnauthorized }));
 vi.mock("@/lib/app-lock", () => ({ passkeyRequired }));
-vi.mock("@/lib/ceypass-gate", () => ({ ceyPassRequired }));
+vi.mock("@/lib/ceypass-gate", () => ({ ceyPassRequired, accountOnHold }));
 
 import fetchy, { FetchyError } from "@/lib/fetchy";
 
@@ -52,6 +53,7 @@ beforeEach(() => {
   onUnauthorized.mockReset();
   passkeyRequired.mockReset();
   ceyPassRequired.mockReset();
+  accountOnHold.mockReset();
   fetchMock.mockReset();
   respond(200, {});
   vi.stubGlobal("fetch", fetchMock);
@@ -289,6 +291,15 @@ describe("a 403", () => {
     respond(409, { code: "ceypass_required" });
     await failure(fetchy.post("/user/kyc/initiate", {}));
     expect(ceyPassRequired).not.toHaveBeenCalled();
+  });
+
+  it("account_on_hold shows the on-hold screen and still reaches the caller", async () => {
+    respond(403, { message: "On hold", code: "account_on_hold" });
+    const error = await failure(fetchy.post("/sell/quote", {}));
+    expect(error.code).toBe("account_on_hold");
+    expect(accountOnHold).toHaveBeenCalledTimes(1);
+    expect(ceyPassRequired).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
   });
 });
 

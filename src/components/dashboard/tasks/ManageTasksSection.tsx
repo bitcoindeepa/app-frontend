@@ -59,7 +59,7 @@ export function ManageTasksSection({ items }: ManageTasksSectionProps) {
         try {
           haptic.impact("heavy");
           platform.shareStory("https://ceyloncash.com/bitcoindeepa/tma/story.mp4", {
-            text: `Proud OG Member of Bitcoin දීප. ${count} Citizens and Counting 🚀🔥\n\n${getInviteUrl(userId)}\n\n#bitcoindeepa @bitcoindeepabot #viralstory`,
+            text: `Proud OG Member of Bitcoin දීප. ${count === null ? "" : `${count} `}Citizens and Counting 🚀🔥\n\n${getInviteUrl(userId)}\n\n#bitcoindeepa @bitcoindeepabot #viralstory`,
             widget_link: {
               url: getInviteUrl(userId),
               name: "Inner Circle Entry",

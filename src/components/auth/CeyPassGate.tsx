@@ -9,9 +9,11 @@ import { BigEmoji, StatusScreen } from "@/components/auth/StatusScreen";
 import { GatedAccount } from "@/components/auth/GatedAccount";
 import { useToast } from "@/components/ui/toast";
 import { useConnectCeyPass, useCeyPassRequired } from "@/hooks/query/useCeyPass";
+import { useUserMe } from "@/hooks/query/useUserMe";
 import { signInWithTelegram } from "@/hooks/useRegisterUser";
-import { ceyPassConnectMessage } from "@/lib/auth";
+import { ceyPassConnectMessage, RECONNECT_SAME_ACCOUNT_MESSAGE } from "@/lib/auth";
 import {
+  clearOnHold,
   ceyPassGateReason,
   clearCeyPassGate,
   getCeyPassGateSnapshot,
@@ -20,12 +22,15 @@ import {
   type CeyPassGateReason,
 } from "@/lib/ceypass-gate";
 import { TELEGRAM_BOT_URL } from "@/lib/constants";
+import { queryKeys } from "@/lib/query-keys";
 import { FetchyError } from "@/lib/fetchy";
 import { haptic, usePlatform } from "@/platform";
 
 /** Where CeyPass sends them back to after connecting from the gate */
 export const GATE_RETURN_TO = "/dashboard?tab=wallet";
 const RETURN_PATH = "/dashboard";
+/** How often the on-hold screen asks again whether CeyPass restored the account */
+export const ON_HOLD_RECHECK_MS = 30_000;
 
 /**
  * Mini App only: while the backend requires CeyPass (lib/ceypass-gate.ts) and
@@ -35,7 +40,12 @@ const RETURN_PATH = "/dashboard";
  * and so do their balance and cancelling their plan or an unpaid sale
  * (GatedAccount: the backend keeps those routes open for gated members).
  * Connecting comes back to the wallet with ?ceypass=connected (let them in) or
- * ?ceypass_error=<code> (shown on this screen). The web app is untouched.
+ * ?ceypass_error=<code> (shown on this screen). A member who was connected
+ * but whose link died (`ceypass_state` needs_reconnect) is asked to connect
+ * again. A member whose CeyPass account is on hold (the login's `on_hold`,
+ * a 403 account_on_hold, or `GET /user/me` `ceypass_state`) gets "Your
+ * account is on hold", with no Connect: in the Mini App and on the web. The
+ * web app is otherwise untouched.
  */
 export function CeyPassGate({ children }: { children: React.ReactNode }) {
   const platform = usePlatform();
@@ -46,6 +56,8 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
     getServerCeyPassGateSnapshot
   );
   const requiredByBackend = useCeyPassRequired(inMiniApp);
+  const meQuery = useUserMe();
+  const me = meQuery.data;
   const queryClient = useQueryClient();
   const toast = useToast();
   // A connect from the gate that failed comes back with ?ceypass_error=<code>
@@ -78,12 +90,51 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
     }
   }, [inMiniApp, queryClient, toast]);
 
-  const reason = inMiniApp ? ceyPassGateReason(state, requiredByBackend) : null;
+  const fromState = ceyPassGateReason(state, requiredByBackend);
+  const reason: CeyPassGateReason | null =
+    fromState === "on_hold" || me?.ceypass_state === "on_hold"
+      ? "on_hold"
+      : inMiniApp
+        ? fromState
+        : null;
+  const onHold = reason === "on_hold";
+
+  // On hold: ask for the profile again now, every 30 s and on focus, so a
+  // restore lets them back in without a reload. `checkFrom` is when the
+  // latest ask began: invalidating cancels a fetch still in flight, so only a
+  // profile fetched after it may lift the hold (never one from before the 403).
+  const checkFrom = useRef<number | null>(null);
+  useEffect(() => {
+    if (!onHold) {
+      checkFrom.current = null;
+      return;
+    }
+    const check = () => {
+      checkFrom.current = Date.now();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.userMe });
+    };
+    check();
+    const timer = window.setInterval(check, ON_HOLD_RECHECK_MS);
+    window.addEventListener("focus", check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, [onHold, queryClient]);
+  const meUpdatedAt = meQuery.dataUpdatedAt;
+  const meState = me?.ceypass_state;
+  useEffect(() => {
+    const from = checkFrom.current;
+    if (!onHold || from === null || !me || meState === "on_hold") return;
+    if (meUpdatedAt >= from) clearOnHold();
+  }, [onHold, me, meState, meUpdatedAt]);
+
   if (!reason) return children;
   return (
     <GateScreen
       reason={reason}
       code={state.login?.code}
+      reconnect={state.login?.reconnect === true || me?.ceypass_state === "needs_reconnect"}
       connectError={connectError}
       onConnectError={setConnectError}
     />
@@ -93,11 +144,13 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
 function GateScreen({
   reason,
   code,
+  reconnect,
   connectError,
   onConnectError,
 }: {
   reason: CeyPassGateReason;
   code?: string;
+  reconnect: boolean;
   connectError: string | null;
   onConnectError: (message: string | null) => void;
 }) {
@@ -136,12 +189,47 @@ function GateScreen({
       Open the bot chat
     </Button>
   );
+  const supportChat = (
+    <Button
+      variant="secondary"
+      onClick={() => {
+        haptic.impact("light");
+        platform.openTelegramLink(TELEGRAM_BOT_URL);
+      }}
+    >
+      Contact support
+    </Button>
+  );
+
+  const connectButton = (
+    <Button
+      loading={connect.isPending || connect.isSuccess}
+      disabled={connect.isPending || connect.isSuccess}
+      onClick={() => {
+        haptic.impact("medium");
+        onConnectError(null);
+        connect.mutate(GATE_RETURN_TO, {
+          onError: (e) => {
+            haptic.notify("error");
+            onConnectError(ceyPassConnectMessage(e instanceof FetchyError ? (e.code ?? "") : ""));
+          },
+        });
+      }}
+    >
+      Connect CeyPass
+    </Button>
+  );
 
   let title: string;
   let message: string;
   let art: React.ReactNode;
   let action: React.ReactNode = null;
-  if (reason === "unavailable") {
+  if (reason === "on_hold") {
+    art = <BigEmoji src="/emoji/animated/exclamation-mark.webp" />;
+    title = "Your account is on hold";
+    // Support runs in the bot chat (the app has no other channel)
+    message = "Your CeyPass account is on hold. Contact support in the bot chat.";
+  } else if (reason === "unavailable") {
     art = <BigEmoji src="/emoji/animated/microscope.webp" />;
     title = "CeyPass is unavailable";
     message = "CeyPass is unavailable right now. Try again shortly.";
@@ -157,6 +245,14 @@ function GateScreen({
         Try again
       </Button>
     );
+  } else if (reason === "conflict" && code === "ceypass_reconnect_same_account") {
+    // They stopped sharing with us and tried another CeyPass account: only the
+    // one they had can come back. CeyPass's sign-in may be on the wrong
+    // account, so Connect stays.
+    art = <BigEmoji src="/emoji/animated/exclamation-mark.webp" />;
+    title = "Connect the same CeyPass account";
+    message = RECONNECT_SAME_ACCOUNT_MESSAGE;
+    action = connectButton;
   } else if (reason === "conflict") {
     art = <BigEmoji src="/emoji/animated/cross-mark.webp" />;
     title = "This CeyPass is already in use";
@@ -172,27 +268,11 @@ function GateScreen({
         <CeyPassAppIcon size={64} />
       </div>
     );
-    title = "Connect CeyPass to continue";
-    message =
-      "Bitcoin Deepa now uses CeyPass, your Ceylon Cash account, to keep your account safe. Connect it once to keep going.";
-    action = (
-      <Button
-        loading={connect.isPending || connect.isSuccess}
-        disabled={connect.isPending || connect.isSuccess}
-        onClick={() => {
-          haptic.impact("medium");
-          onConnectError(null);
-          connect.mutate(GATE_RETURN_TO, {
-            onError: (e) => {
-              haptic.notify("error");
-              onConnectError(ceyPassConnectMessage(e instanceof FetchyError ? (e.code ?? "") : ""));
-            },
-          });
-        }}
-      >
-        Connect CeyPass
-      </Button>
-    );
+    title = reconnect ? "Connect CeyPass again" : "Connect CeyPass to continue";
+    message = reconnect
+      ? "Bitcoin Deepa lost access to your CeyPass account. Connect it again to keep going."
+      : "Bitcoin Deepa now uses CeyPass, your Ceylon Cash account, to keep your account safe. Connect it once to keep going.";
+    action = connectButton;
   }
 
   return (
@@ -208,10 +288,17 @@ function GateScreen({
             </p>
           )}
           {action}
-          <p className="text-ink3 mt-1 text-center text-[13px] leading-4 font-semibold">
-            You can still use Bitcoin Deepa in the bot chat
-          </p>
-          {botChat}
+          {reason === "on_hold" ? (
+            // On hold: the bot chat is only where support is, not a way to keep using it
+            supportChat
+          ) : (
+            <>
+              <p className="text-ink3 mt-1 text-center text-[13px] leading-4 font-semibold">
+                You can still use Bitcoin Deepa in the bot chat
+              </p>
+              {botChat}
+            </>
+          )}
         </>
       }
     >

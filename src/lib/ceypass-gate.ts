@@ -21,6 +21,16 @@ export interface CeyPassLoginResult {
   status: CeyPassLoginStatus;
   /** For `conflict`: `ceypass_in_use` | `ceypass_other_account` */
   code?: string;
+  /**
+   * For `ceypass_in_use` (missing on an older backend):
+   * - other_telegram: that CeyPass is used with another Telegram account
+   *   (`telegram_username`, no @, null when it has none); `can_switch`: this
+   *   account holds nothing, so offer to connect a different CeyPass account
+   * - web_account: it's a Bitcoin Deepa account made on the web
+   */
+  reason?: "other_telegram" | "web_account";
+  telegram_username?: string | null;
+  can_switch?: boolean;
 }
 
 export interface CeyPassGateSnapshot {

@@ -72,11 +72,15 @@ export function useCeyPassRequired(enabled = true) {
 export function useConnectCeyPass() {
   const initData = usePlatform().launch?.initDataRaw;
   return useMutation({
-    mutationFn: (returnTo: string) =>
-      fetchy.post<{ url: string }>("/auth/ceypass/connect", {
+    /** `switchAccount`: CeyPass asks who signs in ("Use a different CeyPass account") */
+    mutationFn: (to: string | { returnTo: string; switchAccount?: boolean }) => {
+      const { returnTo, switchAccount } = typeof to === "string" ? { returnTo: to } : to;
+      return fetchy.post<{ url: string }>("/auth/ceypass/connect", {
         return_to: returnTo,
         ...(initData ? { init_data: initData } : {}),
-      }),
+        ...(switchAccount ? { switch_account: true } : {}),
+      });
+    },
     onSuccess: ({ url }) => window.location.assign(url),
   });
 }

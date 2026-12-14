@@ -26,6 +26,7 @@ function member(me: Parameters<typeof userMe>[0]) {
   backend("GET", "/user/kyc/status", { status: "NOT_STARTED" });
   backend("GET", "/bank-accounts", []);
   backend("GET", "/auth/ceypass", { enabled: false });
+  backend("POST", "/user/telegram-link-ticket", { start_param: null });
   return backend("GET", "/user/me", userMe({ username: null, ...me }));
 }
 
@@ -92,6 +93,83 @@ describe("GetStartedCard: Link your Telegram wallet (web)", () => {
     expect((done as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("1 of 5 done")).toBeTruthy();
     expect(screen.queryByRole("button", { name: NO })).toBeNull();
+  });
+
+  it("opens the Mini App with a one-time ticket, and fetches the next after a tap", async () => {
+    member({ telegram_id: null, telegram_question: "pending" });
+    let n = 0;
+    const tickets = backend("POST", "/user/telegram-link-ticket", () => ({
+      start_param: `wl_t${++n}`,
+    }));
+    const { user } = renderScreen(<GetStartedCard hasSats={false} />);
+    const link = await stepLink();
+    await waitFor(() =>
+      expect(link.getAttribute("href")).toBe(`${TELEGRAM_MINI_APP_URL}?startapp=wl_t1`)
+    );
+
+    await user.click(link);
+    await waitFor(() => expect(tickets).toHaveLength(2));
+    await waitFor(() =>
+      expect(link.getAttribute("href")).toBe(`${TELEGRAM_MINI_APP_URL}?startapp=wl_t2`)
+    );
+  });
+
+  describe("when that Telegram wallet uses another CeyPass account", () => {
+    const HINT = /Your Telegram wallet uses a different CeyPass account \(r•••@gmail\.com\)/;
+    const otherCeyPass = (email_hint: string | null = "r•••@gmail.com") =>
+      member({
+        telegram_id: null,
+        telegram_question: "pending",
+        telegram_link: { status: "other_ceypass", email_hint },
+      });
+
+    it("says which account, and Sign out signs out", async () => {
+      otherCeyPass();
+      const logouts = backend("POST", "/auth/logout", {});
+      const { user } = renderScreen(<GetStartedCard hasSats={false} />);
+      expect(await screen.findByText(HINT)).toBeTruthy();
+
+      await user.click(screen.getByRole("button", { name: "Sign out" }));
+      await waitFor(() => expect(logouts).toHaveLength(1));
+    });
+
+    it("leaves the email out when the backend has none", async () => {
+      otherCeyPass(null);
+      renderScreen(<GetStartedCard hasSats={false} />);
+      expect(
+        await screen.findByText(
+          "Your Telegram wallet uses a different CeyPass account. Sign out and sign in with that one to see your wallet."
+        )
+      ).toBeTruthy();
+    });
+
+    it("Dismiss hides it for this member on this device", async () => {
+      otherCeyPass();
+      const { user, unmount } = renderScreen(<GetStartedCard hasSats={false} />);
+      await screen.findByText(HINT);
+      await user.click(screen.getByRole("button", { name: "Dismiss" }));
+      expect(screen.queryByText(HINT)).toBeNull();
+      expect(telegramStep.hintDismissed("user_1")).toBe(true);
+      // The step itself stays
+      expect(await stepLink()).toBeTruthy();
+
+      unmount();
+      renderScreen(<GetStartedCard hasSats={false} />);
+      await stepLink();
+      expect(screen.queryByText(HINT)).toBeNull();
+    });
+
+    it("isn't shown once they're linked", async () => {
+      member({
+        telegram_id: 777,
+        telegram_question: null,
+        telegram_link: { status: "other_ceypass", email_hint: "r•••@gmail.com" },
+      });
+      telegramStep.markAsked("user_1");
+      renderScreen(<GetStartedCard hasSats={false} />);
+      await screen.findByRole("button", { name: new RegExp(STEP) });
+      expect(screen.queryByText(HINT)).toBeNull();
+    });
   });
 
   it("isn't shown to a member who already had Telegram and was never asked", async () => {

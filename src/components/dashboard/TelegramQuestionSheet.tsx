@@ -5,8 +5,12 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { ArrowLeftRight } from "lucide-react";
 import { BitcoinDeepaAppIcon, TelegramAppIcon } from "@/components/ui/app-icons";
-import { useAnswerTelegramQuestion, useUserMe } from "@/hooks/query/useUserMe";
-import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
+import {
+  useAnswerTelegramQuestion,
+  useTelegramLinkStartParam,
+  useUserMe,
+} from "@/hooks/query/useUserMe";
+import { miniAppUrl } from "@/lib/constants";
 import { openMiniApp } from "@/lib/open-mini-app";
 import { haptic, usePlatform } from "@/platform";
 import { telegramStep } from "@/lib/telegram-step";
@@ -35,6 +39,8 @@ export function TelegramQuestionSheet() {
   useEffect(() => {
     if (showing && memberId) telegramStep.markAsked(memberId);
   }, [showing, memberId]);
+  // Same one-time ticket as the wallet's step (see GetStartedCard)
+  const linkTicket = useTelegramLinkStartParam(showing && !dismissed);
   if (platform.kind !== "web" || me?.telegram_question !== "pending") return null;
 
   return (
@@ -47,14 +53,15 @@ export function TelegramQuestionSheet() {
       footer={
         <div className="flex flex-col gap-2">
           <a
-            href={TELEGRAM_MINI_APP_URL}
+            href={miniAppUrl(linkTicket.startParam)}
             target="_blank"
             rel="noopener noreferrer"
             className={buttonVariants()}
             onClick={(e) => {
               haptic.impact("medium");
               answer.mutate("yes");
-              openMiniApp(e, platform.isMobileDevice);
+              openMiniApp(e, platform.isMobileDevice, linkTicket.startParam);
+              linkTicket.used();
             }}
           >
             Yes, open Telegram

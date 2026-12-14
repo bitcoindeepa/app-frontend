@@ -20,6 +20,7 @@ import {
   getServerCeyPassGateSnapshot,
   subscribeCeyPassGate,
   type CeyPassGateReason,
+  type CeyPassLoginResult,
 } from "@/lib/ceypass-gate";
 import { TELEGRAM_BOT_URL } from "@/lib/constants";
 import { queryKeys } from "@/lib/query-keys";
@@ -133,7 +134,7 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
   return (
     <GateScreen
       reason={reason}
-      code={state.login?.code}
+      login={state.login}
       reconnect={state.login?.reconnect === true || me?.ceypass_state === "needs_reconnect"}
       connectError={connectError}
       onConnectError={setConnectError}
@@ -143,13 +144,13 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
 
 function GateScreen({
   reason,
-  code,
+  login,
   reconnect,
   connectError,
   onConnectError,
 }: {
   reason: CeyPassGateReason;
-  code?: string;
+  login: CeyPassLoginResult | null;
   reconnect: boolean;
   connectError: string | null;
   onConnectError: (message: string | null) => void;
@@ -201,19 +202,23 @@ function GateScreen({
     </Button>
   );
 
-  const connectButton = (
+  /** `switchAccount`: CeyPass asks who signs in, for when its sign-in is on another account */
+  const connectButton = (switchAccount = false) => (
     <Button
       loading={connect.isPending || connect.isSuccess}
       disabled={connect.isPending || connect.isSuccess}
       onClick={() => {
         haptic.impact("medium");
         onConnectError(null);
-        connect.mutate(GATE_RETURN_TO, {
-          onError: (e) => {
-            haptic.notify("error");
-            onConnectError(ceyPassConnectMessage(e instanceof FetchyError ? (e.code ?? "") : ""));
-          },
-        });
+        connect.mutate(
+          { returnTo: GATE_RETURN_TO, switchAccount },
+          {
+            onError: (e) => {
+              haptic.notify("error");
+              onConnectError(ceyPassConnectMessage(e instanceof FetchyError ? (e.code ?? "") : ""));
+            },
+          }
+        );
       }}
     >
       Connect CeyPass
@@ -245,19 +250,64 @@ function GateScreen({
         Try again
       </Button>
     );
-  } else if (reason === "conflict" && code === "ceypass_reconnect_same_account") {
+  } else if (reason === "conflict" && login?.reason === "other_telegram") {
+    // One CeyPass, two Telegram accounts: open it from the one it's used with
+    const name = login.telegram_username ? `@${login.telegram_username}` : null;
+    art = <BigEmoji src="/emoji/animated/cross-mark.webp" />;
+    title = name
+      ? `You use Bitcoin Deepa with ${name}`
+      : "You use Bitcoin Deepa with another Telegram account";
+    message = `Your CeyPass is connected to Bitcoin Deepa through ${name ?? "another Telegram account"}. Open Bitcoin Deepa from that Telegram account to see your wallet.`;
+    action = (
+      <>
+        <p className="text-ink3 text-center text-[13px] leading-4 font-semibold">
+          Still stuck? Contact support in the bot chat.
+        </p>
+        {login.can_switch && (
+          <Button
+            variant="text"
+            size="text"
+            loading={connect.isPending || connect.isSuccess}
+            disabled={connect.isPending || connect.isSuccess}
+            onClick={() => {
+              haptic.impact("light");
+              onConnectError(null);
+              connect.mutate(
+                { returnTo: GATE_RETURN_TO, switchAccount: true },
+                {
+                  onError: (e) => {
+                    haptic.notify("error");
+                    onConnectError(
+                      ceyPassConnectMessage(e instanceof FetchyError ? (e.code ?? "") : "")
+                    );
+                  },
+                }
+              );
+            }}
+          >
+            Use a different CeyPass account
+          </Button>
+        )}
+      </>
+    );
+  } else if (reason === "conflict" && login?.reason === "web_account") {
+    art = <BigEmoji src="/emoji/animated/cross-mark.webp" />;
+    title = "You already have a Bitcoin Deepa account";
+    message =
+      "Your CeyPass already has a Bitcoin Deepa account you made on the web. Contact support in the bot chat and we'll join them.";
+  } else if (reason === "conflict" && login?.code === "ceypass_reconnect_same_account") {
     // They stopped sharing with us and tried another CeyPass account: only the
     // one they had can come back. CeyPass's sign-in may be on the wrong
-    // account, so Connect stays.
+    // account, so Connect asks CeyPass who signs in (prompt=login).
     art = <BigEmoji src="/emoji/animated/exclamation-mark.webp" />;
     title = "Connect the same CeyPass account";
     message = RECONNECT_SAME_ACCOUNT_MESSAGE;
-    action = connectButton;
+    action = connectButton(true);
   } else if (reason === "conflict") {
     art = <BigEmoji src="/emoji/animated/cross-mark.webp" />;
     title = "This CeyPass is already in use";
     message =
-      code === "ceypass_other_account"
+      login?.code === "ceypass_other_account"
         ? "Your Bitcoin Deepa account is connected to a different CeyPass account. Contact support in the bot chat and we'll sort it out."
         : "The CeyPass account for this Telegram account is already used by another Bitcoin Deepa account. Contact support in the bot chat and we'll sort it out.";
   } else {
@@ -272,7 +322,7 @@ function GateScreen({
     message = reconnect
       ? "Bitcoin Deepa lost access to your CeyPass account. Connect it again to keep going."
       : "Bitcoin Deepa now uses CeyPass, your Ceylon Cash account, to keep your account safe. Connect it once to keep going.";
-    action = connectButton;
+    action = connectButton();
   }
 
   return (

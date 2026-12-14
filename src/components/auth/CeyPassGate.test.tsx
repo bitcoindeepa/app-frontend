@@ -166,7 +166,89 @@ describe("CeyPassGate", () => {
     expect(screen.queryByRole("button", { name: "Connect CeyPass" })).toBeNull();
   });
 
-  it("another CeyPass account after they stopped sharing: asks for the same one, Connect stays", async () => {
+  it("CeyPass used with another Telegram account: names it, and offers a switch", async () => {
+    const connects = backend("POST", "/auth/ceypass/connect", {
+      url: "https://api.test/auth/ceypass/miniapp-start?t=switch",
+    });
+    act(() =>
+      setCeyPassLogin({
+        status: "conflict",
+        code: "ceypass_in_use",
+        reason: "other_telegram",
+        telegram_username: "kasun",
+        can_switch: true,
+      })
+    );
+    const { user } = open();
+    expect(
+      await screen.findByRole("heading", { name: "You use Bitcoin Deepa with @kasun" })
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Your CeyPass is connected to Bitcoin Deepa through @kasun. Open Bitcoin Deepa from that Telegram account to see your wallet."
+      )
+    ).toBeTruthy();
+    expect(screen.getByText("Still stuck? Contact support in the bot chat.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Connect CeyPass" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Use a different CeyPass account" }));
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith("https://api.test/auth/ceypass/miniapp-start?t=switch")
+    );
+    expect(connects[0].body).toEqual({
+      return_to: "/dashboard?tab=wallet",
+      init_data: INIT_DATA,
+      switch_account: true,
+    });
+  });
+
+  it("another Telegram account, but this one holds something: no switch, and no name when it has none", async () => {
+    act(() =>
+      setCeyPassLogin({
+        status: "conflict",
+        code: "ceypass_in_use",
+        reason: "other_telegram",
+        telegram_username: null,
+        can_switch: false,
+      })
+    );
+    open();
+    expect(
+      await screen.findByRole("heading", {
+        name: "You use Bitcoin Deepa with another Telegram account",
+      })
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/connected to Bitcoin Deepa through another Telegram account/)
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Use a different CeyPass account" })).toBeNull();
+  });
+
+  it("a Bitcoin Deepa account made on the web: contact support to join them", async () => {
+    act(() =>
+      setCeyPassLogin({ status: "conflict", code: "ceypass_in_use", reason: "web_account" })
+    );
+    open();
+    expect(
+      await screen.findByRole("heading", { name: "You already have a Bitcoin Deepa account" })
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Your CeyPass already has a Bitcoin Deepa account you made on the web. Contact support in the bot chat and we'll join them."
+      )
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Use a different CeyPass account" })).toBeNull();
+  });
+
+  it("linked to a different CeyPass account: the same words as before", async () => {
+    act(() => setCeyPassLogin({ status: "conflict", code: "ceypass_other_account" }));
+    open();
+    expect(
+      await screen.findByRole("heading", { name: "This CeyPass is already in use" })
+    ).toBeTruthy();
+    expect(screen.getByText(/connected to a different CeyPass account/)).toBeTruthy();
+  });
+
+  it("another CeyPass account after they stopped sharing: asks for the same one, Connect asks who signs in", async () => {
     const connects = backend("POST", "/auth/ceypass/connect", {
       url: "https://api.test/auth/ceypass/miniapp-start?t=one-time",
     });
@@ -185,6 +267,11 @@ describe("CeyPassGate", () => {
       expect(assign).toHaveBeenCalledWith("https://api.test/auth/ceypass/miniapp-start?t=one-time")
     );
     expect(connects).toHaveLength(1);
+    expect(connects[0].body).toEqual({
+      return_to: "/dashboard?tab=wallet",
+      init_data: INIT_DATA,
+      switch_account: true,
+    });
     expect(screen.queryByText("The wallet")).toBeNull();
   });
 

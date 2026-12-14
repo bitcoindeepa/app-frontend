@@ -17,9 +17,6 @@ function getCurrentTierMax(n: number): number {
 export function UserProgress() {
   const { count, isLoading } = useUserCount();
 
-  const currentTierMax = getCurrentTierMax(count);
-  const progressPct = Math.min((count / currentTierMax) * 100, 100);
-
   // Avoid flashing "0 Joined" / "/100" before the count has loaded.
   if (isLoading) {
     return (
@@ -32,6 +29,12 @@ export function UserProgress() {
       </div>
     );
   }
+  // No count yet (the backend never got one from the bot): hide the bar
+  // rather than show "0 Joined"
+  if (count === null) return null;
+
+  const currentTierMax = getCurrentTierMax(count);
+  const progressPct = Math.min((count / currentTierMax) * 100, 100);
 
   return (
     <div className="flex w-full flex-col gap-2">

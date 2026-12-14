@@ -472,6 +472,10 @@ describe("Sign in with CeyPass", () => {
   it.each([
     ["ceypass_in_use", "That CeyPass account is already used by another Bitcoin Deepa account."],
     ["ceypass_other_account", "Your account is already connected to a different CeyPass account."],
+    [
+      "ceypass_reconnect_same_account",
+      "Connect the CeyPass account you used before. If you no longer have it, contact support.",
+    ],
     ["bad_state", "That link expired. Please try again."],
     ["passkey_required", "Unlock the app with your passkey, then try again."],
     ["<b>x</b>", "Couldn't connect CeyPass. Please try again."],

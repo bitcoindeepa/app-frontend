@@ -11,7 +11,7 @@ import { Section } from "@/components/ui/section";
 import { useSheets } from "@/components/dashboard/sheets";
 import { useBankAccounts } from "@/hooks/query/useBankAccounts";
 import { useUser } from "@/hooks/useUser";
-import { useAnswerTelegramQuestion, useUserMe } from "@/hooks/query/useUserMe";
+import { ceyPassConnected, useAnswerTelegramQuestion, useUserMe } from "@/hooks/query/useUserMe";
 import { TelegramAppIcon } from "@/components/ui/app-icons";
 import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
 import { openMiniApp } from "@/lib/open-mini-app";
@@ -122,7 +122,7 @@ export function GetStartedCard({ hasSats }: { hasSats: boolean }) {
             label: "Confirm your email",
             sub: "Needed once to verify your identity",
             img: "/emoji/animated/id-card.webp",
-            done: !!me?.ceypass_link_id || kycStatus === "APPROVED",
+            done: ceyPassConnected(me) || kycStatus === "APPROVED",
             go: () => {
               if (connectCeyPass.isPending || connectCeyPass.isSuccess) return;
               connectCeyPass.mutate(CEYPASS_RETURN_TO, {

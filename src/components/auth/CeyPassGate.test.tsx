@@ -4,13 +4,15 @@ import { act, screen, waitFor } from "@testing-library/react";
 import { stubLocation } from "@/test/dom";
 import { INIT_DATA, setPlatform, telegramPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
-import { backend, failWith, startBackend } from "@/test/server";
+import { delay, http, HttpResponse } from "msw";
+import { API, backend, failWith, server, startBackend } from "@/test/server";
 import { sellOrder, walletSummary } from "@/test/fixtures";
-import { miniAppLogin, signInMiniApp, signOut } from "@/test/session";
+import { miniAppLogin, signInMiniApp, signInWeb, signOut } from "@/test/session";
+import { userMe } from "@/test/fixtures";
 import fetchy from "@/lib/fetchy";
 import { ceyPassRequired, clearCeyPassGate, setCeyPassLogin } from "@/lib/ceypass-gate";
 import { TELEGRAM_BOT_URL } from "@/lib/constants";
-import { CeyPassGate } from "@/components/auth/CeyPassGate";
+import { CeyPassGate, ON_HOLD_RECHECK_MS } from "@/components/auth/CeyPassGate";
 
 vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
@@ -54,6 +56,7 @@ function account({
   );
   backend("GET", "/transaction/dca-summary", walletSummary());
   backend("GET", "/sell/orders", orders);
+  backend("GET", "/user/me", userMe({ ceypass_link_id: "lnk_abcdefgh12" }));
 }
 
 beforeEach(() => {
@@ -245,6 +248,33 @@ describe("CeyPassGate", () => {
     expect(screen.getByText(/connected to a different CeyPass account/)).toBeTruthy();
   });
 
+  it("another CeyPass account after they stopped sharing: asks for the same one, Connect asks who signs in", async () => {
+    const connects = backend("POST", "/auth/ceypass/connect", {
+      url: "https://api.test/auth/ceypass/miniapp-start?t=one-time",
+    });
+    act(() => setCeyPassLogin({ status: "conflict", code: "ceypass_reconnect_same_account" }));
+    const { user } = open();
+    expect(
+      await screen.findByRole("heading", { name: "Connect the same CeyPass account" })
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Connect the CeyPass account you used before. If you no longer have it, contact support."
+      )
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Connect CeyPass" }));
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith("https://api.test/auth/ceypass/miniapp-start?t=one-time")
+    );
+    expect(connects).toHaveLength(1);
+    expect(connects[0].body).toEqual({
+      return_to: "/dashboard?tab=wallet",
+      init_data: INIT_DATA,
+      switch_account: true,
+    });
+    expect(screen.queryByText("The wallet")).toBeNull();
+  });
+
   it("back from CeyPass connected: lets them in and drops the parameter", async () => {
     act(() => ceyPassRequired());
     open("/dashboard?tab=wallet&ceypass=connected");
@@ -266,6 +296,178 @@ describe("CeyPassGate", () => {
     act(() => ceyPassRequired());
     open();
     expect(await screen.findByText("The wallet")).toBeTruthy();
+  });
+
+  describe("connect again (Bitcoin Deepa lost access to their CeyPass)", () => {
+    it("says so when the login says reconnect", async () => {
+      act(() => setCeyPassLogin({ status: "connect_required", reconnect: true }));
+      open();
+      expect(await screen.findByRole("heading", { name: "Connect CeyPass again" })).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Bitcoin Deepa lost access to your CeyPass account. Connect it again to keep going."
+        )
+      ).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Connect CeyPass" })).toBeTruthy();
+    });
+
+    it("says so after a reload, from the profile", async () => {
+      await signInMiniApp();
+      backend(
+        "GET",
+        "/user/me",
+        userMe({ ceypass_link_id: "lnk_abcdefgh12", ceypass_state: "needs_reconnect" })
+      );
+      act(() => ceyPassRequired());
+      open();
+      expect(await screen.findByRole("heading", { name: "Connect CeyPass again" })).toBeTruthy();
+    });
+  });
+
+  describe("an account on hold", () => {
+    const expectOnHold = async () => {
+      expect(await screen.findByRole("heading", { name: "Your account is on hold" })).toBeTruthy();
+      expect(
+        screen.getByText("Your CeyPass account is on hold. Contact support in the bot chat.")
+      ).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Connect CeyPass" })).toBeNull();
+      // Support is in the bot chat, but it doesn't promise they can keep using it there
+      expect(screen.getByRole("button", { name: "Contact support" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Open the bot chat" })).toBeNull();
+      expect(screen.queryByText("You can still use Bitcoin Deepa in the bot chat")).toBeNull();
+      expect(screen.queryByText("The wallet")).toBeNull();
+    };
+
+    it("from the login: no Connect, their account and support still there", async () => {
+      await signInMiniApp();
+      act(() => setCeyPassLogin({ status: "on_hold" }));
+      open();
+      await expectOnHold();
+      const panel = await screen.findByRole("region", { name: "Your account" });
+      expect(panel.textContent).toContain("50,000 sats");
+    });
+
+    it("shows even while the backend doesn't require CeyPass", async () => {
+      backend("GET", "/auth/ceypass", { enabled: true, required: false });
+      act(() => setCeyPassLogin({ status: "on_hold" }));
+      open();
+      await expectOnHold();
+    });
+
+    it("when any call answers 403 account_on_hold", async () => {
+      backend("POST", "/sell/quote", failWith(403, "On hold", "account_on_hold"));
+      act(() => setCeyPassLogin({ status: "connected" }));
+      open();
+      expect(await screen.findByText("The wallet")).toBeTruthy();
+      await act(async () => {
+        await fetchy.post("/sell/quote", { sats: 1 }).catch(() => {});
+      });
+      await expectOnHold();
+    });
+
+    it("on the web too: a 403 account_on_hold", async () => {
+      setPlatform(webPlatform());
+      backend("POST", "/sell/quote", failWith(403, "On hold", "account_on_hold"));
+      open();
+      expect(await screen.findByText("The wallet")).toBeTruthy();
+      await act(async () => {
+        await fetchy.post("/sell/quote", { sats: 1 }).catch(() => {});
+      });
+      await expectOnHold();
+    });
+
+    it("Contact support opens the bot chat", async () => {
+      const platform = setPlatform(telegramPlatform());
+      act(() => setCeyPassLogin({ status: "on_hold" }));
+      const { user } = open();
+      await user.click(await screen.findByRole("button", { name: "Contact support" }));
+      expect(platform.openTelegramLink).toHaveBeenCalledWith(TELEGRAM_BOT_URL);
+    });
+
+    it("on the web: lets them back in once the profile says it's over, without a reload", async () => {
+      setPlatform(webPlatform());
+      await signInWeb();
+      const held = userMe({ ceypass_link_id: "lnk_abcdefgh12", ceypass_state: "on_hold" });
+      const profile = backend("GET", "/user/me", held);
+      backend("POST", "/sell/quote", failWith(403, "On hold", "account_on_hold"));
+      open();
+      expect(await screen.findByRole("heading", { name: "Your account is on hold" })).toBeTruthy();
+      await act(async () => {
+        await fetchy.post("/sell/quote", { sats: 1 }).catch(() => {});
+      });
+      // Still held when asked again
+      const asked = profile.length;
+      act(() => window.dispatchEvent(new Event("focus")));
+      await waitFor(() => expect(profile.length).toBeGreaterThan(asked));
+      expect(screen.getByRole("heading", { name: "Your account is on hold" })).toBeTruthy();
+      // CeyPass restored it: the next ask lets them in
+      backend(
+        "GET",
+        "/user/me",
+        userMe({ ceypass_link_id: "lnk_abcdefgh12", ceypass_state: null })
+      );
+      act(() => window.dispatchEvent(new Event("focus")));
+      expect(await screen.findByText("The wallet")).toBeTruthy();
+    });
+
+    it("in the Mini App: a held login lifts once the profile says it's over", async () => {
+      await signInMiniApp();
+      backend(
+        "GET",
+        "/user/me",
+        userMe({ ceypass_link_id: "lnk_abcdefgh12", ceypass_state: null })
+      );
+      act(() => setCeyPassLogin({ status: "on_hold" }));
+      open();
+      expect(await screen.findByText("The wallet")).toBeTruthy();
+    });
+
+    it("a profile from before the 403 doesn't lift it", async () => {
+      setPlatform(webPlatform());
+      await signInWeb();
+      backend("POST", "/sell/quote", failWith(403, "On hold", "account_on_hold"));
+      // The profile is loaded and fine...
+      open();
+      expect(await screen.findByText("The wallet")).toBeTruthy();
+      // ...then a call answers 403, and the fresh profile doesn't answer yet
+      let asked = 0;
+      server.use(
+        http.get(`${API}/user/me`, async () => {
+          asked += 1;
+          await delay("infinite");
+          return HttpResponse.json({});
+        })
+      );
+      await act(async () => {
+        await fetchy.post("/sell/quote", { sats: 1 }).catch(() => {});
+      });
+      await waitFor(() => expect(asked).toBeGreaterThan(0));
+      // The cached fine profile (from before the 403) doesn't let them in
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.getByRole("heading", { name: "Your account is on hold" })).toBeTruthy();
+      expect(screen.queryByText("The wallet")).toBeNull();
+    });
+
+    it("asks again every 30 seconds while on hold", async () => {
+      const every = vi.spyOn(window, "setInterval");
+      act(() => setCeyPassLogin({ status: "on_hold" }));
+      open();
+      expect(await screen.findByRole("heading", { name: "Your account is on hold" })).toBeTruthy();
+      expect(every).toHaveBeenCalledWith(expect.any(Function), ON_HOLD_RECHECK_MS);
+      every.mockRestore();
+    });
+
+    it("on the web too: from the profile", async () => {
+      setPlatform(webPlatform());
+      await signInWeb();
+      backend(
+        "GET",
+        "/user/me",
+        userMe({ ceypass_link_id: "lnk_abcdefgh12", ceypass_state: "on_hold" })
+      );
+      open();
+      await expectOnHold();
+    });
   });
 
   describe("what a gated member can still do", () => {

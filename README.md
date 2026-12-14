@@ -126,7 +126,7 @@ bun dev                      # http://localhost:3347
 | `NEXT_PUBLIC_API_BASE_URL`          | Base URL of app-backend; the backend's `APP_URL` must be this app's origin             |
 | `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | Bot that hosts the Mini App, for t.me links and invites; defaults to `BitcoinDeepaBot` |
 | `NEXT_PUBLIC_GA_ID`                 | Google Analytics measurement ID; leave empty to turn analytics off                     |
-| `MONGODB_URI`                       | Server-only. MongoDB for `/api/user`, the user count on the landing page               |
+| `MONGODB_URI`                       | Server-only. MongoDB for `/api/user` (abandoned: unused, kept for now)                 |
 | `VERCEL_GIT_COMMIT_SHA` and friends | Set by the host. Stamps the service worker with the commit; falls back to a timestamp  |
 
 The build checks `RAILWAY_GIT_COMMIT_SHA`, `GITHUB_SHA`, `VERCEL_GIT_COMMIT_SHA`, `CF_PAGES_COMMIT_SHA` and
@@ -150,7 +150,7 @@ src/
 ├── pwa/         # Service worker, auto-update, install
 ├── hooks/       # useSession, useAuthGuard, query/ hooks
 ├── lib/         # fetchy, auth, query keys, types
-├── db/          # Mongo, used only by /api/user
+├── db/          # Mongo, used only by /api/user (abandoned, unused)
 └── styles/      # Theme tokens, light and dark
 ```
 

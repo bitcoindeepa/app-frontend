@@ -70,6 +70,29 @@ describe("CeyPassRow", () => {
     expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
   });
 
+  it("offers Connect again when Bitcoin Deepa lost access to their CeyPass", async () => {
+    backend("GET", "/auth/ceypass", { enabled: true, manage_url: "https://pass.test/profile" });
+    const seen = backend("POST", "/auth/ceypass/connect", { url: "https://pass.test/consent" });
+    const { user } = open(
+      "/dashboard/profile",
+      userMe({ ceypass_link_id: "lnk_abcdefgh12", ceypass_state: "needs_reconnect" })
+    );
+    expect(await screen.findByText("Connect it again to keep going")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Manage" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("https://pass.test/consent"));
+    expect(seen).toHaveLength(1);
+  });
+
+  it("keeps Manage for an account on hold (the gate covers the app)", async () => {
+    backend("GET", "/auth/ceypass", { enabled: true, manage_url: "https://pass.test/profile" });
+    open(
+      "/dashboard/profile",
+      userMe({ ceypass_link_id: "lnk_abcdefgh12", ceypass_state: "on_hold" })
+    );
+    expect(await screen.findByRole("button", { name: "Manage" })).toBeTruthy();
+  });
+
   it("says Connected when the backend doesn't give CeyPass's address", async () => {
     backend("GET", "/auth/ceypass", { enabled: true });
     open(

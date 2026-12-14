@@ -5,7 +5,8 @@
  * step stays after the question closes, and ticks once they link) and
  * whether they said they don't use Telegram (which hides it for good).
  */
-const key = (memberId: string, what: "asked" | "no") => `bd:telegram-step:${what}:${memberId}`;
+const key = (memberId: string, what: "asked" | "no" | "hint") =>
+  `bd:telegram-step:${what}:${memberId}`;
 
 function read(k: string): boolean {
   try {
@@ -28,4 +29,7 @@ export const telegramStep = {
   markAsked: (memberId: string) => write(key(memberId, "asked")),
   saidNo: (memberId: string) => read(key(memberId, "no")),
   markNo: (memberId: string) => write(key(memberId, "no")),
+  /** They closed the "uses a different CeyPass account" note */
+  hintDismissed: (memberId: string) => read(key(memberId, "hint")),
+  dismissHint: (memberId: string) => write(key(memberId, "hint")),
 };

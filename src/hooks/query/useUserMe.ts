@@ -37,6 +37,12 @@ export interface UserMe {
    * use Bitcoin Deepa in Telegram (TelegramQuestionSheet, and the Get started step); null once answered or linked
    */
   telegram_question?: "pending" | null;
+  /**
+   * Web only: the "Link your Telegram wallet" step opened the Mini App in a
+   * Telegram account whose wallet uses another CeyPass account (email masked,
+   * e.g. r•••@gmail.com; null if CeyPass couldn't say). Null otherwise.
+   */
+  telegram_link?: { status: "other_ceypass"; email_hint: string | null } | null;
 }
 
 /** Connected to CeyPass, and the link still works (not `needs_reconnect`) */
@@ -110,6 +116,41 @@ export function useClaimUsername() {
     mutationFn: (username: string) => fetchy.post<UserMe>("/user/username", { username }),
     onSuccess: (me) => queryClient.setQueryData(queryKeys.userMe, me),
   });
+}
+
+/**
+ * Web only: a one-time Mini App start param for the "Link your Telegram
+ * wallet" step (`POST /user/telegram-link-ticket`, 30 min). The launch it
+ * opens tells this member when that Telegram wallet uses another CeyPass
+ * account (`telegram_link`). Null when there's none; the link then opens the
+ * Mini App plainly. A ticket works once: `useTelegramLinkStartParam().used`
+ * fetches the next one after a tap.
+ */
+export function useTelegramLinkStartParam(enabled: boolean) {
+  const queryClient = useQueryClient();
+  const memberId = useUserMe().data?.id;
+  const on = enabled && !!memberId;
+  const query = useQuery({
+    queryKey: queryKeys.telegramLinkTicket(memberId ?? ""),
+    queryFn: async () =>
+      (await fetchy.post<{ start_param: string | null }>("/user/telegram-link-ticket", {}))
+        .start_param,
+    enabled: on,
+    // Under the backend's 30 min
+    staleTime: 20 * 60 * 1000,
+    refetchInterval: on ? 20 * 60 * 1000 : false,
+    retry: false,
+  });
+  return {
+    startParam: query.data ?? null,
+    used: () => {
+      if (memberId) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.telegramLinkTicket(memberId),
+        });
+      }
+    },
+  };
 }
 
 /**

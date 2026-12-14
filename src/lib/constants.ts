@@ -18,6 +18,19 @@ export const TELEGRAM_MINI_APP_DEEP_LINK = `tg://resolve?domain=${encodeURICompo
   TELEGRAM_BOT_USERNAME
 )}&appname=${encodeURIComponent(TELEGRAM_MINI_APP_NAME)}`;
 
+/**
+ * The Mini App with a start param (e.g. the web "Link your Telegram wallet"
+ * step's one-time ticket), as a t.me link and as a tg:// deep link.
+ */
+export const miniAppUrl = (startParam?: string | null) =>
+  startParam
+    ? `${TELEGRAM_MINI_APP_URL}?startapp=${encodeURIComponent(startParam)}`
+    : TELEGRAM_MINI_APP_URL;
+export const miniAppDeepLink = (startParam?: string | null) =>
+  startParam
+    ? `${TELEGRAM_MINI_APP_DEEP_LINK}&startapp=${encodeURIComponent(startParam)}`
+    : TELEGRAM_MINI_APP_DEEP_LINK;
+
 /** Personal invite link: opens the Mini App with the inviter's id as start param. */
 export const getInviteUrl = (userId: string) =>
   `${TELEGRAM_MINI_APP_URL}?startapp=${encodeURIComponent(userId)}`;

@@ -22,6 +22,7 @@ beforeEach(async () => {
   signOut();
   setPlatform(webPlatform());
   await signInWeb();
+  backend("POST", "/user/telegram-link-ticket", { start_param: null });
 });
 
 describe("TelegramQuestionSheet", () => {
@@ -64,6 +65,18 @@ describe("TelegramQuestionSheet", () => {
     expect(telegramStep.saidNo("user_1")).toBe(false);
     expect(telegramStep.wasAsked("user_1")).toBe(true);
     await waitFor(() => expect(screen.queryByRole("heading", { name: QUESTION })).toBeNull());
+  });
+
+  it("Yes opens the Mini App with the step's one-time ticket", async () => {
+    backend("GET", "/user/me", userMe({ telegram_id: null, telegram_question: "pending" }));
+    backend("POST", "/user/telegram-question", {});
+    const tickets = backend("POST", "/user/telegram-link-ticket", { start_param: "wl_abc" });
+    renderScreen(<TelegramQuestionSheet />);
+    const yes = await screen.findByRole("link", { name: "Yes, open Telegram" });
+    await waitFor(() =>
+      expect(yes.getAttribute("href")).toBe(`${TELEGRAM_MINI_APP_URL}?startapp=wl_abc`)
+    );
+    expect(tickets.length).toBeGreaterThan(0);
   });
 
   it("stays open on a click outside it, without answering", async () => {

@@ -11,9 +11,15 @@ import { Section } from "@/components/ui/section";
 import { useSheets } from "@/components/dashboard/sheets";
 import { useBankAccounts } from "@/hooks/query/useBankAccounts";
 import { useUser } from "@/hooks/useUser";
-import { ceyPassConnected, useAnswerTelegramQuestion, useUserMe } from "@/hooks/query/useUserMe";
+import {
+  ceyPassConnected,
+  useAnswerTelegramQuestion,
+  useTelegramLinkStartParam,
+  useUserMe,
+} from "@/hooks/query/useUserMe";
+import { useSession } from "@/hooks/useSession";
 import { TelegramAppIcon } from "@/components/ui/app-icons";
-import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
+import { miniAppUrl } from "@/lib/constants";
 import { openMiniApp } from "@/lib/open-mini-app";
 import { queryKeys } from "@/lib/query-keys";
 import { telegramStep } from "@/lib/telegram-step";
@@ -82,6 +88,19 @@ export function GetStartedCard({ hasSats }: { hasSats: boolean }) {
   }, [asked, memberId]);
   // They link in Telegram and come back to this tab: read /user/me again then
   const waitingForTelegram = showTelegram && !linked;
+  // The Mini App opens with a one-time ticket, so that launch can tell this
+  // member when their Telegram wallet uses another CeyPass account
+  const linkTicket = useTelegramLinkStartParam(waitingForTelegram);
+  const { logout } = useSession();
+  const [hintClosed, setHintClosed] = useState(false);
+  const otherCeyPass =
+    waitingForTelegram &&
+    me?.telegram_link?.status === "other_ceypass" &&
+    !hintClosed &&
+    !!memberId &&
+    !telegramStep.hintDismissed(memberId)
+      ? me.telegram_link
+      : null;
   useEffect(() => {
     if (!waitingForTelegram) return;
     const refresh = () => {
@@ -237,18 +256,56 @@ export function GetStartedCard({ hasSats }: { hasSats: boolean }) {
             return (
               <div key={s.label}>
                 <a
-                  href={TELEGRAM_MINI_APP_URL}
+                  href={miniAppUrl(linkTicket.startParam)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className={rowClass}
                   onClick={(e) => {
                     haptic.impact("light");
                     // No answer here: the step stays until they actually link
-                    openMiniApp(e, platform.isMobileDevice);
+                    openMiniApp(e, platform.isMobileDevice, linkTicket.startParam);
+                    linkTicket.used();
                   }}
                 >
                   {content}
                 </a>
+                {otherCeyPass && (
+                  <div
+                    role="status"
+                    className="bg-chip mx-4 mb-2.5 ml-[58px] flex flex-col gap-2 rounded-xl px-3 py-2.5"
+                  >
+                    <p className="text-ink2 text-[13px] leading-[18px]">
+                      Your Telegram wallet uses a different CeyPass account
+                      {otherCeyPass.email_hint ? ` (${otherCeyPass.email_hint})` : ""}. Sign out and
+                      sign in with that one to see your wallet.
+                    </p>
+                    <div className="flex gap-4">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          haptic.impact("medium");
+                          logout(false).catch(() => {
+                            haptic.notify("error");
+                          });
+                        }}
+                        className="text-ink border-0 bg-transparent p-0 text-[13px] leading-4 font-semibold underline underline-offset-2"
+                      >
+                        Sign out
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          haptic.impact("light");
+                          if (memberId) telegramStep.dismissHint(memberId);
+                          setHintClosed(true);
+                        }}
+                        className="text-ink3 border-0 bg-transparent p-0 text-[13px] leading-4 underline underline-offset-2"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <div className="-mt-2 pb-2.5 pl-[58px]">
                   <button
                     type="button"

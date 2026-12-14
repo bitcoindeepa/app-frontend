@@ -11,7 +11,7 @@ Tests sit next to the code as `*.test.ts` and run in Node in the `Asia/Colombo` 
 ## API
 
 - All client HTTP goes through `fetchy` (`src/lib/fetchy.ts`), never raw `fetch`. Non-`/api/` paths go to `NEXT_PUBLIC_API_BASE_URL` with `credentials: "include"` (web session cookie) plus the Mini App's Bearer token: don't pass either by hand. No HTTP cache (TanStack owns caching); throws `FetchyError` (`.status`, `.code`).
-- The only Next API route is `src/app/api/user/route.ts` (Mongo user count/registration; loose `User` model in `src/db/schema.ts`, real shapes in `src/lib/types.ts`).
+- The only Next API route is `src/app/api/user/route.ts` (Mongo user count/registration; loose `User` model in `src/db/schema.ts`, real shapes in `src/lib/types.ts`). **Mongo is abandoned:** nothing calls it any more (`useRegisterTelegramUser` is unused), but the code stays for now. The "Members joined" count is the backend's `GET /stats/members` (`useUserCount`; `count: null` hides the bar), and the Mini App welcome screen treats someone as a returning member when the flag below is set or the launch login says `isRegistered`.
 
 ## Auth (`src/lib/auth.ts`, read via `useSession`)
 

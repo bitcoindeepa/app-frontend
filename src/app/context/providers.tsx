@@ -1,10 +1,8 @@
 "use client";
 
 import { environmentManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { HapticsLayer, PlatformProvider } from "@/platform";
+import { HapticsLayer, PlatformProvider, usePlatform } from "@/platform";
 import { useRegisterUser } from "@/hooks/useRegisterUser";
-import { useRegisterTelegramUser } from "@/hooks/query/useRegisterTelegramUser";
-import { usePlatform } from "@/platform";
 import { ToastProvider } from "@/components/ui/toast";
 import { ConfirmHost } from "@/components/ui/confirm-dialog";
 import { OfflineBanner } from "@/components/offline-banner";
@@ -16,12 +14,10 @@ import { walletJoinErrorMessage } from "@/lib/auth";
 import { CeyPassGate } from "@/components/auth/CeyPassGate";
 import ThemeProvider from "./theme";
 
-// Registers/refreshes the Telegram user on launch (and after the session
-// ends), whichever route it lands on.
+// Signs the Telegram user in on launch (and after the session ends),
+// whichever route it lands on. The login also registers them.
 function RegisterUserOnLaunch() {
-  const launch = usePlatform().launch;
   useRegisterUser();
-  useRegisterTelegramUser(launch?.initData, launch?.raw);
   return null;
 }
 

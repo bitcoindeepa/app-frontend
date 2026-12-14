@@ -1,5 +1,8 @@
 "use client";
 
+// Unused: Mongo abandoned, kept for now. The welcome screen reads the Mini App
+// login's isRegistered, and the member count comes from GET /stats/members.
+
 import { useEffect } from "react";
 import { useMutation, useMutationState } from "@tanstack/react-query";
 import fetchy from "@/lib/fetchy";

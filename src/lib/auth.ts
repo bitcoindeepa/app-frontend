@@ -38,6 +38,7 @@ export interface MiniAppLoginResponse {
   expiresAt: string;
   absoluteExpiresAt: string;
   user: { telegram_id: string };
+  /** A member existed for this Telegram account before this login (a returning user) */
   isRegistered: boolean;
   /** The bot linked the wallet at this login (false: bot unreachable) */
   walletLinked: boolean;

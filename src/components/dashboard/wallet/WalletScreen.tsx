@@ -4,6 +4,7 @@ import { TotalValueCard } from "./TotalValueCard";
 import { QuickActions } from "./QuickActions";
 import { GetStartedCard } from "./GetStartedCard";
 import { WalletSetupCard } from "./WalletSetup";
+import { useWalletSetupNeeded } from "@/hooks/query/useWallets";
 import { WalletSwitcher, usePlanWalletNote } from "./WalletSwitcher";
 import { PlanSummaryCard } from "./PlanSummaryCard";
 import { PerformanceGrid } from "./PerformanceGrid";
@@ -21,6 +22,7 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
   const { subscription, subscriptionLoading } = useUser();
   const { openCalculator } = useSheets();
   const planWalletNote = usePlanWalletNote(subscription?.walletId);
+  const noWallet = useWalletSetupNeeded();
 
   const {
     transactions,
@@ -59,6 +61,7 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
         potSats={potSats}
         potLkr={potLkr}
         balanceAvailable={balanceAvailable}
+        noWallet={noWallet}
         changePercent={changePercent}
         changeLkr={changeLkr}
         visible={visible}

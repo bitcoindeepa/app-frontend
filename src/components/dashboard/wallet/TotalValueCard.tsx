@@ -27,6 +27,8 @@ export interface TotalValueCardProps {
   potLkr?: number;
   /** False when the wallet balance couldn't be fetched: show that instead of a fake 0 */
   balanceAvailable?: boolean;
+  /** Web, no wallet yet: nothing to fetch, so not "unavailable" (the set-up card is below) */
+  noWallet?: boolean;
   changePercent: number;
   changeLkr: number;
   visible: boolean;
@@ -46,6 +48,7 @@ export function TotalValueCard({
   potSats = 0,
   potLkr = 0,
   balanceAvailable = true,
+  noWallet = false,
   changePercent,
   changeLkr,
   visible,
@@ -120,6 +123,13 @@ export function TotalValueCard({
           <ValueSkeleton tone="translucent" className="h-3.5 w-[150px]" />
           <ValueSkeleton tone="translucent" className="h-6 w-[180px]" />
         </>
+      ) : noWallet ? (
+        <div className="flex flex-col gap-1 py-1">
+          <p className="num hero-text text-[22px] leading-8 font-bold">No wallet yet</p>
+          <p className="hero-text text-[12px] leading-4 text-white/90">
+            Set one up below to see your balance.
+          </p>
+        </div>
       ) : !balanceAvailable ? (
         <div className="flex flex-col gap-1 py-1">
           <p className="num hero-text text-[22px] leading-8 font-bold">Balance unavailable</p>

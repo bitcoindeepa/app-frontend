@@ -541,10 +541,13 @@ describe("several wallets (one CeyPass account)", () => {
         status = "ready";
         return list("w_web", [WEB]);
       });
-      const { user } = await open();
+      const { user } = renderScreen(<WalletScreen />);
 
       expect(await screen.findByText("Set up your wallet")).toBeTruthy();
       expect(screen.getByText(WALLET_SETUP_TEXT)).toBeTruthy();
+      // Nothing is down: there's no wallet to read yet
+      expect(await screen.findByText("No wallet yet")).toBeTruthy();
+      expect(screen.queryByText("Balance unavailable")).toBeNull();
       // Link Telegram opens the Mini App with the one-time ticket
       await waitFor(() =>
         expect(screen.getByRole("link", { name: /Link Telegram/ }).getAttribute("href")).toBe(

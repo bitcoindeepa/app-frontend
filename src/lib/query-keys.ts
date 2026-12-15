@@ -10,6 +10,7 @@ export const queryKeys = {
   kycStatus: ["kyc-status"] as const,
   userMe: ["user-me"] as const,
   wallets: ["wallets"] as const,
+  telegramOffers: ["telegram-offers"] as const,
   telegramLinkTicket: (memberId: string) => ["user", "telegram-link-ticket", memberId] as const,
   passkey: ["passkey"] as const,
   ceyPassStatus: ["auth", "ceypass"] as const,

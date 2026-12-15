@@ -11,6 +11,7 @@ import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
 import { WALLET_SETUP_TEXT } from "@/components/dashboard/wallet/WalletSetup";
 import type { DCSummary } from "@/lib/types";
 import { WalletScreen } from "@/components/dashboard/wallet/WalletScreen";
+import { getAppLockSnapshot, unlockApp } from "@/lib/app-lock";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 const sheets = vi.hoisted(() => ({
@@ -597,5 +598,101 @@ describe("several wallets (one CeyPass account)", () => {
       await waitFor(() => expect(me.length).toBeGreaterThan(0));
       expect(screen.queryByText("Set up your wallet")).toBeNull();
     });
+  });
+});
+
+describe("Telegram accounts found in their CeyPass", () => {
+  const OFFER = { telegram_id: "100000061", username: "other_account" };
+
+  it("web: offers it, and adds it only when they tap Add", async () => {
+    member();
+    let offered = [OFFER];
+    const reads = backend("GET", "/wallets/telegram-offers", () => ({ offers: offered }));
+    const adds = backend("POST", "/wallets/telegram-offers/100000061/add", () => {
+      offered = [];
+      return { added: true };
+    });
+    const { user } = await open();
+
+    const card = await screen.findByRole("region", { name: "Add @other_account" });
+    expect(card.textContent).toContain("We found @other_account in your CeyPass");
+    expect(adds).toHaveLength(0);
+
+    await user.click(within(card).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(adds).toHaveLength(1));
+    expect(await screen.findByText("@other_account added")).toBeTruthy();
+    // Read again: theirs now, so no longer offered
+    await waitFor(() => expect(reads.length).toBeGreaterThan(1));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Add @other_account" })).toBeNull()
+    );
+  });
+
+  it("says why when it can't be added", async () => {
+    member();
+    backend("GET", "/wallets/telegram-offers", { offers: [OFFER] });
+    backend(
+      "POST",
+      "/wallets/telegram-offers/100000061/add",
+      failWith(
+        404,
+        "This Telegram account can't be added. Refresh and try again.",
+        "offer_not_found"
+      )
+    );
+    const { user } = await open();
+    const card = await screen.findByRole("region", { name: "Add @other_account" });
+    await user.click(within(card).getByRole("button", { name: "Add" }));
+    expect(await screen.findByText("Couldn't add @other_account")).toBeTruthy();
+  });
+
+  it("a locked session: the lock screen asks for the passkey, no error toast", async () => {
+    member();
+    backend("GET", "/wallets/telegram-offers", { offers: [OFFER] });
+    const adds = backend(
+      "POST",
+      "/wallets/telegram-offers/100000061/add",
+      failWith(403, "Unlock with your passkey", "passkey_required")
+    );
+    const { user } = await open();
+    const card = await screen.findByRole("region", { name: "Add @other_account" });
+    await user.click(within(card).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(adds).toHaveLength(1));
+    await waitFor(() => expect(getAppLockSnapshot()).toBe(true));
+    expect(screen.queryByText("Couldn't add @other_account")).toBeNull();
+    unlockApp();
+  });
+
+  it("Not now hides it in this browser, without asking the backend", async () => {
+    member();
+    backend("GET", "/wallets/telegram-offers", {
+      offers: [OFFER, { telegram_id: "100000062", username: null }],
+    });
+    const adds = backend("POST", "/wallets/telegram-offers/100000061/add", { added: true });
+    const { user, unmount } = await open();
+    const card = await screen.findByRole("region", { name: "Add @other_account" });
+    expect(screen.getByRole("region", { name: "Add a Telegram account" })).toBeTruthy();
+
+    await user.click(within(card).getByRole("button", { name: "Not now" }));
+    expect(screen.queryByRole("region", { name: "Add @other_account" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Add a Telegram account" })).toBeTruthy();
+    expect(adds).toHaveLength(0);
+
+    // Still hidden next time in this browser
+    unmount();
+    await open();
+    expect(await screen.findByRole("region", { name: "Add a Telegram account" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Add @other_account" })).toBeNull();
+  });
+
+  it("Mini App: never asked", async () => {
+    signOut();
+    setPlatform(telegramPlatform());
+    await signInMiniApp();
+    member();
+    const reads = backend("GET", "/wallets/telegram-offers", { offers: [OFFER] });
+    await open();
+    expect(reads).toHaveLength(0);
+    expect(screen.queryByRole("region", { name: /^Add / })).toBeNull();
   });
 });

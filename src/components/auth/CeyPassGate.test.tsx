@@ -275,12 +275,40 @@ describe("CeyPassGate", () => {
     expect(screen.queryByText("The wallet")).toBeNull();
   });
 
-  it("back from CeyPass connected: lets them in and drops the parameter", async () => {
+  it("back from CeyPass connected: signs in again, lets them in and drops the parameter", async () => {
+    const logins = backend("POST", "/auth/telegram/miniapp", () =>
+      miniAppLogin({ ceypass: { status: "connected" } })
+    );
     act(() => ceyPassRequired());
     open("/dashboard?tab=wallet&ceypass=connected");
     expect(await screen.findByText("The wallet")).toBeTruthy();
     expect(await screen.findByText("CeyPass connected")).toBeTruthy();
+    expect(logins).toHaveLength(1);
+    expect(logins[0].body).toMatchObject({ initData: INIT_DATA });
     expect(replaceState).toHaveBeenCalledWith(null, "", "/dashboard?tab=wallet");
+  });
+
+  it("back from CeyPass, but this Telegram account still isn't linked: the gate stays", async () => {
+    backend("POST", "/auth/telegram/miniapp", () =>
+      miniAppLogin({ ceypass: { status: "connect_required", reconnect: true } })
+    );
+    act(() => ceyPassRequired());
+    open("/dashboard?tab=wallet&ceypass=connected");
+    expect(await screen.findByRole("heading", { name: "Connect CeyPass again" })).toBeTruthy();
+    expect(screen.queryByText("CeyPass connected")).toBeNull();
+    expect(screen.queryByText("The wallet")).toBeNull();
+  });
+
+  it("back from CeyPass, the login refused (too old): lets them in as before", async () => {
+    backend(
+      "POST",
+      "/auth/telegram/miniapp",
+      failWith(401, "Please reopen the app", "init_data_expired")
+    );
+    act(() => ceyPassRequired());
+    open("/dashboard?tab=wallet&ceypass=connected");
+    expect(await screen.findByText("The wallet")).toBeTruthy();
+    expect(await screen.findByText("CeyPass connected")).toBeTruthy();
   });
 
   it("back from CeyPass with an error: shows it on the gate", async () => {

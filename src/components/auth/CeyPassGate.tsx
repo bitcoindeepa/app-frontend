@@ -347,6 +347,24 @@ function GateScreen({
             </p>
           )}
           {action}
+          {connect.openedInBrowser && reason !== "on_hold" && reason !== "unavailable" && (
+            // CeyPass opened in the phone's browser (passkeys work there)
+            <>
+              <p className="text-ink3 text-center text-[13px] leading-4 font-semibold">
+                Finish connecting in your browser, then come back here.
+              </p>
+              <Button
+                variant="text"
+                size="text"
+                onClick={() => {
+                  haptic.impact("light");
+                  void connect.checkNow();
+                }}
+              >
+                I&apos;ve finished
+              </Button>
+            </>
+          )}
           {reason === "on_hold" ? (
             // On hold: the bot chat is only where support is, not a way to keep using it
             supportChat

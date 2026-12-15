@@ -366,7 +366,11 @@ describe("the wallet", () => {
       const { user } = await open();
       await user.click(await screen.findByRole("button", { name: /^Confirm your email/ }));
       expect(await screen.findByText("Close and reopen the app, then try again.")).toBeTruthy();
-      expect(seen[0].body).toEqual({ return_to: "/dashboard/profile", init_data: INIT_DATA });
+      expect(seen[0].body).toEqual({
+        return_to: "/dashboard/profile",
+        init_data: INIT_DATA,
+        in_browser: true,
+      });
     });
 
     it("says why it couldn't connect", async () => {

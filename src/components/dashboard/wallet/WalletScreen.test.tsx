@@ -482,7 +482,10 @@ describe("several wallets (one CeyPass account)", () => {
         total_balance: req.headers.get("X-Wallet-Id") === "w_web" ? 7_000 : 1_000,
       })
     );
+    expect(chip.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(chip.getAttribute("aria-expanded")).toBe("false");
     await user.click(chip);
+    expect(chip.getAttribute("aria-expanded")).toBe("true");
     await user.click(await screen.findByRole("button", { name: /Web wallet/ }));
 
     // This tab only (and where a new tab starts)
@@ -522,7 +525,19 @@ describe("several wallets (one CeyPass account)", () => {
     backend("GET", "/subscription/current", PLAN);
     backend("GET", "/wallets", list("w_web"));
     await open();
-    expect(await screen.findByText(/on @main_account/)).toBeTruthy();
+    expect(await screen.findByText("Pays into @main_account")).toBeTruthy();
+  });
+
+  it("dates the plan's last reward from the plan, not from this tab's wallet", async () => {
+    member();
+    backend("GET", "/subscription/current", {
+      ...PLAN,
+      last_reward_at: "2026-11-20T04:30:00Z",
+    });
+    backend("GET", "/wallets", list("w_web"));
+    await open();
+    const card = (await screen.findByText("Last reward")).parentElement!;
+    await waitFor(() => expect(card.textContent).toContain("20 Nov"));
   });
 
   it("no wallet note with a single wallet", async () => {
@@ -531,7 +546,7 @@ describe("several wallets (one CeyPass account)", () => {
     const lists = backend("GET", "/wallets", list("w_tg", [TG]));
     await open();
     await waitFor(() => expect(lists).toHaveLength(1));
-    expect(screen.queryByText(/on @main_account/)).toBeNull();
+    expect(screen.queryByText(/Pays into/)).toBeNull();
   });
 
   describe("Set up your wallet", () => {

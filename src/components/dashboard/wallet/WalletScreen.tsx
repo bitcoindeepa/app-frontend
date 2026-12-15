@@ -47,9 +47,14 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
 
   const usdRate =
     currentBtcPriceUsd && currentBtcPrice ? currentBtcPriceUsd / currentBtcPrice : undefined;
-  const lastReward = transactions
-    ?.filter((tx) => tx.kind === "RECURRING" && tx.status.toUpperCase() === "SUCCESS")
-    .at(-1)?.created_at;
+  // The plan's own (it may pay into another wallet than this tab's); an
+  // older backend doesn't say, so this wallet's latest plan charge
+  const lastReward =
+    subscription?.lastRewardAt !== undefined
+      ? (subscription.lastRewardAt ?? undefined)
+      : transactions
+          ?.filter((tx) => tx.kind === "RECURRING" && tx.status.toUpperCase() === "SUCCESS")
+          .at(-1)?.created_at;
 
   return (
     <div className="stagger flex w-full flex-col gap-5">

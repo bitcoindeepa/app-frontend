@@ -141,6 +141,21 @@ export function useWalletList(): WalletView[] {
   return useWallets().data?.wallets ?? [];
 }
 
+/**
+ * The wallet this tab's money actions use, when the member has more than one
+ * (else null: with one wallet there's nothing to tell apart). Send, Sell and
+ * Buy name it.
+ */
+export function useMoneyWallet(): WalletView | null {
+  const wallet = useSessionWallet();
+  const several = useWalletList().length > 1;
+  return several && wallet ? wallet : null;
+}
+
+/** "your web wallet" / "@main_account": a wallet in a sentence */
+export const walletInText = (wallet: WalletView): string =>
+  wallet.kind === "web" ? "your web wallet" : wallet.label;
+
 /** On an approval: which wallet the money leaves from */
 export const walletFromText = (wallet: WalletView): string =>
   wallet.kind === "web" ? "From your web wallet" : `From ${wallet.label}`;

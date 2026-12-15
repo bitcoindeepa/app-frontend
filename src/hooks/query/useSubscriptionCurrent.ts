@@ -23,6 +23,8 @@ interface RawSubscription {
   user_id?: string;
   /** Missing on an older backend */
   wallet_id?: string | null;
+  /** The plan's latest successful charge, whichever wallet it pays into. Missing on an older backend */
+  last_reward_at?: string | null;
 }
 
 export const subscriptionCurrentOptions = () =>
@@ -51,6 +53,7 @@ export const subscriptionCurrentOptions = () =>
         userId: sub.user_id,
         payhereSubId: sub.payhere_sub_id,
         walletId: sub.wallet_id ?? null,
+        lastRewardAt: sub.last_reward_at,
       };
     },
   });

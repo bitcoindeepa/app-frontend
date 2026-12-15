@@ -605,6 +605,29 @@ describe("Sell", () => {
       expect(within(dialog).getByText(/Rate held for (1:00|0:59)/)).toBeTruthy();
     });
 
+    it("several wallets: names the one the sats leave from", async () => {
+      member();
+      backend("GET", "/wallets", {
+        wallets: [
+          { id: "w_tg", kind: "telegram", label: "@main_account", selected: false },
+          { id: "w_web", kind: "web", label: "Web wallet", selected: true },
+        ],
+        selected_wallet_id: "w_web",
+      });
+      backend("POST", "/sell/quote", quote());
+      const { user } = await open("sell");
+      await waitFor(() =>
+        expect(screen.getByText(/You have/).textContent).toContain(
+          "sats movable in your web wallet"
+        )
+      );
+      await review(user);
+
+      const dialog = screen.getByRole("dialog", { name: "Review sale" });
+      expect(within(dialog).getByText("From")).toBeTruthy();
+      expect(within(dialog).getByText("Web wallet")).toBeTruthy();
+    });
+
     it("shows the backend's reason when it can't quote", async () => {
       member();
       backend("POST", "/sell/quote", failWith(400, "Selling is paused right now"));

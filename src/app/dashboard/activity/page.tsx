@@ -9,6 +9,10 @@ import { ActivitySkeleton } from "@/components/dashboard/activity/ActivitySkelet
 import { ActivityEmpty } from "@/components/dashboard/activity/ActivityEmpty";
 import { Button } from "@/components/ui/button";
 import { haptic } from "@/platform";
+import {
+  WalletSwitcher,
+  useWalletSwitcherShown,
+} from "@/components/dashboard/wallet/WalletSwitcher";
 import { useTransactionHistory } from "@/hooks/query/useTransactionHistory";
 import { useBotTransactionHistory } from "@/hooks/query/useBotTransactionHistory";
 import { useRefreshWhenSalesSettle } from "@/hooks/query/useSell";
@@ -144,9 +148,16 @@ export default function ActivityPage() {
   };
   // Nothing at all came back (not just filtered out): the first-run copy.
   const nothingYet = activity.length === 0 && !stillLoading && !canClear;
+  const switcherShown = useWalletSwitcherShown();
 
   return (
     <div className="flex w-full flex-col gap-5">
+      {/* Web, several wallets: this is the picked wallet's activity */}
+      {switcherShown && (
+        <div className="-mb-2 flex">
+          <WalletSwitcher onPage />
+        </div>
+      )}
       <ActivitySearchBar
         value={search}
         onChange={setSearch}

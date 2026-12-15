@@ -25,6 +25,7 @@ import { InstallButton, useInstallKind } from "@/pwa";
 import { PayoutAccountSection } from "./PayoutAccountSection";
 import { PasskeySection } from "./PasskeySection";
 import { CeyPassRow } from "./CeyPassRow";
+import { TelegramLinkRow } from "./TelegramLinkRow";
 import { useCeyPassEnabled } from "@/hooks/query/useCeyPass";
 
 type KycStatus = NonNullable<User["kycStatus"]>;
@@ -215,6 +216,7 @@ export function SettingsContent({
           <IdentityRow onVerify={() => go("/verification")} />
           <UsernameRow />
           {ceyPassEnabled && <CeyPassRow />}
+          <TelegramLinkRow />
           <ListRow
             icon={<Icon name="eye" className="text-ink2" />}
             title="Hide balances"

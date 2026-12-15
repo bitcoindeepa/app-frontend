@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, waitFor } from "@testing-library/react";
-import { webPlatform } from "@/test/platform";
+import { telegramPlatform, webPlatform } from "@/test/platform";
 import { createTestQueryClient, failure, renderHookWithClient } from "@/test/render";
-import { backend, failWith, startBackend } from "@/test/server";
+import { API, backend, failWith, server, startBackend } from "@/test/server";
+import { http, HttpResponse } from "msw";
 import { signInWeb } from "@/test/session";
 import type { Platform } from "@/platform/types";
 import { FetchyError } from "@/lib/fetchy";
@@ -21,6 +22,7 @@ import {
   useRefreshOnWalletMismatch,
   useSelectWallet,
   useWalletAtOpen,
+  useWalletLoading,
   type WalletList,
 } from "@/hooks/query/useWallets";
 
@@ -177,5 +179,60 @@ describe("money requests name the wallet on screen", () => {
     const { result } = renderHookWithClient(() => useSellQuote(undefined));
     await act(() => result.current.mutateAsync(1_000));
     expect(quotes[0].body).toEqual({ sats: 1_000 });
+  });
+});
+
+describe("useWalletLoading (web confirm buttons wait for the wallet)", () => {
+  /** GET /wallets answers only once `release` is called */
+  function heldWallets(answer: WalletList) {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get(`${API}/wallets`, async () => {
+        await gate;
+        return HttpResponse.json(answer);
+      })
+    );
+    return () => release();
+  }
+  const useShownAndLoading = () => {
+    const shown = useWalletAtOpen(true);
+    return { shown, loading: useWalletLoading(shown) };
+  };
+
+  it("is loading until the wallet is read, then not", async () => {
+    backend("GET", "/user/me", { id: "m1", wallet_status: "ready" });
+    const release = heldWallets(list("w_web"));
+    const { result } = renderHookWithClient(useShownAndLoading);
+
+    expect(result.current.loading).toBe(true);
+    release();
+    await waitFor(() => expect(result.current.shown?.id).toBe("w_web"));
+    expect(result.current.loading).toBe(false);
+  });
+
+  it("doesn't wait for a member without a wallet (the request asks them to set one up)", async () => {
+    backend("GET", "/user/me", { id: "m1", wallet_status: "none" });
+    backend("GET", "/wallets", { wallets: [], selected_wallet_id: null });
+    const { result } = renderHookWithClient(useShownAndLoading);
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.shown).toBeUndefined();
+  });
+
+  it("doesn't wait forever when the reads fail", async () => {
+    backend("GET", "/user/me", failWith(500, "down"));
+    backend("GET", "/wallets", failWith(500, "down"));
+    const { result } = renderHookWithClient(useShownAndLoading);
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+  });
+
+  it("never in the Mini App", () => {
+    platform.current = telegramPlatform();
+    heldWallets(list("w_tg"));
+    const { result } = renderHookWithClient(useShownAndLoading);
+
+    expect(result.current.loading).toBe(false);
   });
 });

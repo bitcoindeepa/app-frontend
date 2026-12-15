@@ -155,6 +155,25 @@ export function useWalletAtOpen(open: boolean): WalletView | undefined {
   return open ? next.wallet : undefined;
 }
 
+/**
+ * Web: true while the wallet a screen shows (useWalletAtOpen) is still being
+ * read. Its confirm button waits, so a cold start can't send a money request
+ * without `wallet_id` (the backend would answer 409 wallet_mismatch for a
+ * member with several wallets). Not when the member has no wallet yet
+ * (the request answers wallet_required: "Set up your wallet"), nor when the
+ * reads failed (the request then explains itself). The Mini App: never.
+ */
+export function useWalletLoading(shown: WalletView | undefined): boolean {
+  const web = usePlatform().kind === "web";
+  const wallets = useWallets();
+  const me = useUserMe();
+  if (!web || shown) return false;
+  if (me.data?.wallet_status === "none") return false;
+  const reading = (q: { isFetching: boolean; isPending: boolean; isError: boolean }) =>
+    q.isFetching || (q.isPending && !q.isError);
+  return reading(wallets) || reading(me);
+}
+
 /** Web only: work with another of their wallets */
 export function useSelectWallet() {
   const queryClient = useQueryClient();

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { KeyValueList } from "@/components/ui/section";
 import { useBuyPrice, useCreateBuyLink } from "@/hooks/query/useBuy";
-import { useWalletAtOpen } from "@/hooks/query/useWallets";
+import { useWalletAtOpen, useWalletLoading } from "@/hooks/query/useWallets";
 import { type CheckoutDetailField, checkoutDetailsMissing } from "@/hooks/query/useCheckoutDetails";
 import { CheckoutDetailsForm } from "@/components/checkout/CheckoutDetailsForm";
 import { estimateBuy } from "@/lib/buy";
@@ -51,6 +51,7 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
   } = useBuyPrice(open);
   // The wallet the sats go to: the one shown when the sheet opened
   const shownWallet = useWalletAtOpen(open);
+  const walletLoading = useWalletLoading(shownWallet);
   const createLink = useCreateBuyLink(shownWallet?.id);
   const { reset: resetCreateLink } = createLink;
   const redirectToPayHere = usePayHereRedirect();
@@ -284,7 +285,7 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
         </>
       ) : null;
     footer = (
-      <Button loading={busy} disabled={!amountOk} onClick={pay}>
+      <Button loading={busy || walletLoading} disabled={!amountOk || walletLoading} onClick={pay}>
         Pay {fmtLkrCurrency(lkr)} with PayHere
       </Button>
     );

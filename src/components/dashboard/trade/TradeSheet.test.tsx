@@ -6,7 +6,8 @@ import { stubLocation } from "@/test/dom";
 import { BTC_LKR, p2pMe, sellOrder, walletSummary } from "@/test/fixtures";
 import { setPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
-import { backend, failWith, startBackend } from "@/test/server";
+import { API, backend, failWith, server, startBackend } from "@/test/server";
+import { http, HttpResponse } from "msw";
 import { signInWeb, signOut } from "@/test/session";
 import type { BankAccount } from "@/hooks/query/useBankAccounts";
 import type { BuyPrice } from "@/hooks/query/useBuy";
@@ -300,6 +301,41 @@ describe("Buy", () => {
         method: "post",
         fields: { merchant_id: "121", order_id: "buy_1", hash: "ABC" },
       });
+    });
+
+    it("on the web, waits for the wallet before paying, then names it", async () => {
+      member();
+      backend("GET", "/user/me", { id: "m1", wallet_status: "ready" });
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      server.use(
+        http.get(`${API}/wallets`, async () => {
+          await gate;
+          return HttpResponse.json({
+            wallets: [
+              { id: "w_tg", kind: "telegram", label: "@main_account", selected: true },
+              { id: "w_web", kind: "web", label: "Web wallet", selected: false },
+            ],
+            selected_wallet_id: "w_tg",
+          });
+        })
+      );
+      const links = backend("POST", "/buy/payhere-link", {
+        link: "https://sandbox.payhere.lk/pay/checkout?merchant_id=121&order_id=buy_1&hash=ABC",
+        order_id: "buy_1",
+      });
+      const opened = payHere();
+      const { user } = await open("buy");
+      await review(user);
+
+      const pay = screen.getByRole("button", { name: /Pay රු\. 5,000\.00 with PayHere/ });
+      expect((pay as HTMLButtonElement).disabled).toBe(true);
+      release();
+      await waitFor(() => expect((pay as HTMLButtonElement).disabled).toBe(false));
+      await user.click(pay);
+
+      await waitFor(() => expect(opened).toHaveLength(1));
+      expect(links[0].body).toEqual({ amount_lkr: 5000, wallet_id: "w_tg" });
     });
 
     it("can't be paid twice while PayHere is opening", async () => {

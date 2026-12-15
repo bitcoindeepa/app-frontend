@@ -33,7 +33,7 @@ import { useUser } from "@/hooks/useUser";
 import { useOffline } from "@/hooks/useOffline";
 import { useSession } from "@/hooks/useSession";
 import { useKycStatus } from "@/hooks/query/useKyc";
-import { useWalletAtOpen } from "@/hooks/query/useWallets";
+import { useWalletAtOpen, useWalletLoading } from "@/hooks/query/useWallets";
 import { type CheckoutDetailField, checkoutDetailsMissing } from "@/hooks/query/useCheckoutDetails";
 import { CheckoutDetailsForm } from "@/components/checkout/CheckoutDetailsForm";
 import { haptic, useBackButton } from "@/platform";
@@ -78,6 +78,7 @@ export function ChoosePlanView({ asTab = false }: { asTab?: boolean }) {
   const queryClient = useQueryClient();
   // The plan pays into the wallet shown when this page opened
   const shownWallet = useWalletAtOpen(true);
+  const walletLoading = useWalletLoading(shownWallet);
 
   const { data: fetchedPackages, isLoading: packagesLoading } = usePackages();
   const packages = fetchedPackages ?? EMPTY_PLANS;
@@ -340,8 +341,8 @@ export function ChoosePlanView({ asTab = false }: { asTab?: boolean }) {
         footer={
           missing ? undefined : (
             <Button
-              loading={payhereLinkLoading}
-              disabled={offline || !selectedPlan}
+              loading={payhereLinkLoading || walletLoading}
+              disabled={offline || !selectedPlan || walletLoading}
               onClick={handleSubscribe}
             >
               Continue to PayHere

@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
 import { stubLocation } from "@/test/dom";
 import { userMe } from "@/test/fixtures";
-import { setPlatform, telegramPlatform, webPlatform } from "@/test/platform";
+import { INIT_DATA, setPlatform, telegramPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
-import { signInMiniApp, signInWeb, signOut } from "@/test/session";
+import { miniAppLogin, signInMiniApp, signInWeb, signOut } from "@/test/session";
 import { getSessionSnapshot } from "@/lib/auth";
 import { SettingsContent } from "@/components/dashboard/settings/SettingsContent";
 
@@ -205,9 +205,46 @@ describe("SettingsContent", () => {
       // CeyPass connects from the Mini App too (in its webview)
       expect(await screen.findByText("CeyPass row")).toBeTruthy();
 
+      expect(screen.getByText("Ends every session on other phones and browsers")).toBeTruthy();
       await user.click(screen.getByRole("button", { name: /Log out of all devices/ }));
       await waitFor(() => expect(everywhere).toHaveLength(1));
       expect(everywhere[0].headers.get("Authorization")).toBe("Bearer session-token");
+    });
+
+    it("in the Mini App, signs in again right after logging out of all devices, and stays", async () => {
+      signOut();
+      setPlatform(telegramPlatform());
+      await signInMiniApp();
+      backend("POST", "/auth/logout-all");
+      const logins = backend("POST", "/auth/telegram/miniapp", () => miniAppLogin());
+      const { user } = await open();
+
+      await user.click(screen.getByRole("button", { name: /Log out of all devices/ }));
+
+      expect(await screen.findByText("Logged out of all other devices")).toBeTruthy();
+      expect(logins).toHaveLength(1);
+      expect(logins[0].body).toMatchObject({ initData: INIT_DATA });
+      expect(getSessionSnapshot().status).toBe("authenticated");
+      expect(router.replace).not.toHaveBeenCalled();
+    });
+
+    it("in the Mini App, a sign-in refused (too old) leaves it to the reopen screen", async () => {
+      signOut();
+      setPlatform(telegramPlatform());
+      await signInMiniApp();
+      backend("POST", "/auth/logout-all");
+      const logins = backend(
+        "POST",
+        "/auth/telegram/miniapp",
+        failWith(401, "Please reopen the app", "init_data_expired")
+      );
+      const { user } = await open();
+
+      await user.click(screen.getByRole("button", { name: /Log out of all devices/ }));
+
+      await waitFor(() => expect(logins).toHaveLength(1));
+      expect(getSessionSnapshot().status).toBe("unauthenticated");
+      expect(screen.queryByText("Logged out of all other devices")).toBeNull();
     });
   });
 });

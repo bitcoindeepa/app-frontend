@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import { cn } from "cn";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useAvatarSeed, useUserMe } from "@/hooks/query/useUserMe";
@@ -16,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { useTheme, type ThemePreference } from "@/app/context/theme";
 import { useBalanceVisible } from "@/hooks/useBalanceVisible";
 import { useSession } from "@/hooks/useSession";
+import { signInWithTelegram, TELEGRAM_SIGN_IN_KEY } from "@/hooks/useRegisterUser";
 import { useToast } from "@/components/ui/toast";
 import { useUser } from "@/hooks/useUser";
 import type { User } from "@/lib/types";
@@ -169,7 +171,13 @@ export function SettingsContent({
   className?: string;
 }) {
   const router = useRouter();
-  const { kind } = usePlatform();
+  const { kind, launch } = usePlatform();
+  const initDataRaw = launch?.initDataRaw;
+  // The Mini App's sign-in (useRegisterUser's key, so useAuthGuard sees a refusal)
+  const { mutateAsync: signInAgain } = useMutation({
+    mutationKey: TELEGRAM_SIGN_IN_KEY,
+    mutationFn: signInWithTelegram,
+  });
   // Shown on the web and in the Mini App (it connects in the webview there)
   const ceyPassEnabled = useCeyPassEnabled();
   // Install shows only in a browser that can install (not Telegram, not once installed).
@@ -180,14 +188,27 @@ export function SettingsContent({
   const logOut = (everywhere: boolean) => {
     haptic.impact("medium");
     onNavigate?.();
-    logout(everywhere).catch(() => {
-      haptic.notify("error");
-      toast({
-        type: "error",
-        title: "Couldn't log out",
-        description: "Check your connection and try again. You're still logged in.",
-      });
-    });
+    logout(everywhere).then(
+      async () => {
+        // The Mini App ended its own session too: sign in again from this
+        // launch right away (the launch sign-in waits a minute between tries).
+        // Too old (15 min): useAuthGuard says to reopen the app.
+        if (kind !== "telegram" || !initDataRaw) return;
+        const result = await signInAgain(initDataRaw).catch(() => null);
+        if (result && !result.rejected) {
+          haptic.notify("success");
+          toast({ type: "success", title: "Logged out of all other devices" });
+        }
+      },
+      () => {
+        haptic.notify("error");
+        toast({
+          type: "error",
+          title: "Couldn't log out",
+          description: "Check your connection and try again. You're still logged in.",
+        });
+      }
+    );
   };
   const { preference, setPreference } = useTheme();
   const { visible, toggle } = useBalanceVisible();
@@ -248,7 +269,11 @@ export function SettingsContent({
           onClick={() => logOut(true)}
           icon={<Icon name="logout" className="text-loss" />}
           title={<span className="text-loss">Log out of all devices</span>}
-          subtitle="Ends every session, on every phone and browser"
+          subtitle={
+            kind === "telegram"
+              ? "Ends every session on other phones and browsers"
+              : "Ends every session, on every phone and browser"
+          }
         />
       </List>
     </div>

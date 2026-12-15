@@ -110,7 +110,7 @@ Decide first:
   - no stale pages
   - `sw.js` updates ship
 
-## Replace telegram-ui with our own components
+## Replace telegram-ui with our own components (Done)
 
 Done on `rr/base-ui-components` (based on `rr/web-pwa-support`). `@telegram-apps/telegram-ui` was unmaintained (last release Oct 2025) and React 18 only.
 

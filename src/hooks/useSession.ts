@@ -45,15 +45,19 @@ export function useSession() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [kind, session.status]);
 
-  /** Throws when the backend didn't confirm it (the session is still on) */
+  /**
+   * Throws when the backend didn't confirm it (the session is still on). In
+   * the Mini App it stays on the page: Telegram is its sign-in, so the caller
+   * signs in again from initData (SettingsContent).
+   */
   const logout = useCallback(
     async (everywhere = false) => {
       await logoutSession(everywhere);
       // Drop every cached query so the next account starts clean.
       queryClient.clear();
-      router.replace("/");
+      if (kind !== "telegram") router.replace("/");
     },
-    [queryClient, router]
+    [queryClient, router, kind]
   );
 
   return {

@@ -47,12 +47,15 @@ export interface PlanSummaryCardProps {
   /** Date of the latest successful plan charge (the last reward). */
   lastRewardAt?: string;
   isLoading?: boolean;
+  /** "on @main_account": which wallet the plan pays into (members with several wallets) */
+  walletNote?: string | null;
 }
 
 export function PlanSummaryCard({
   subscription,
   lastRewardAt,
   isLoading = false,
+  walletNote,
 }: PlanSummaryCardProps) {
   const router = useRouter();
 
@@ -96,6 +99,11 @@ export function PlanSummaryCard({
                   <span className="text-ink3 text-[12px] leading-4">
                     /{subscription.planType === "weekly" ? "week" : "month"}
                   </span>
+                  {walletNote && (
+                    <span className="text-ink3 truncate text-[12px] leading-4">
+                      &nbsp;· {walletNote}
+                    </span>
+                  )}
                 </span>
               ) : (
                 <span className="text-[14px]">Start a DCA plan to stack sats automatically</span>

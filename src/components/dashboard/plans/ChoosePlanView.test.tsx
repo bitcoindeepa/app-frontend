@@ -180,6 +180,22 @@ describe("ChoosePlanView", () => {
     expect(button.disabled).toBe(true);
   });
 
+  it("on the web, the plan pays into this tab's wallet (X-Wallet-Id)", async () => {
+    member();
+    sessionStorage.setItem("bd:wallet", "w_web");
+    const links = backend("POST", "/subscription/payhere-link", { link: "https://payhere/1" });
+    const { user } = renderScreen(<ChoosePlanView asTab />);
+
+    await user.click(await screen.findByRole("button", { name: /Activate Shrimp/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Confirm plan" });
+    await user.click(within(sheet).getByRole("button", { name: /Continue to PayHere/ }));
+
+    await waitFor(() => expect(payHere).toHaveBeenCalledWith("https://payhere/1"));
+    expect(links[0].body).toEqual({ package_id: SHRIMP });
+    expect(links[0].headers.get("X-Wallet-Id")).toBe("w_web");
+    sessionStorage.clear();
+  });
+
   it("a 409 (the plan changed meanwhile) closes the sheet and says so", async () => {
     member({ plan: SHRIMP });
     backend(

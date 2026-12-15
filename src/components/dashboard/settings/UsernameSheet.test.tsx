@@ -113,7 +113,9 @@ describe("UsernameSheet", () => {
     expect(await screen.findByText("You're @kasun_77")).toBeTruthy();
     expect(claims[0].body).toEqual({ username: "kasun_77" });
     expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(queryClient.getQueryData<{ username: string }>(["user-me"])?.username).toBe("kasun_77");
+    expect(queryClient.getQueryData<{ username: string }>(["user-me", "first"])?.username).toBe(
+      "kasun_77"
+    );
   });
 
   it("claims with Enter", async () => {

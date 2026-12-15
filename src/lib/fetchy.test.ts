@@ -16,8 +16,12 @@ vi.mock("@/lib/constants", () => ({
 vi.mock("@/lib/auth", () => ({ getMiniAppToken: () => env.token, onUnauthorized }));
 vi.mock("@/lib/app-lock", () => ({ passkeyRequired }));
 vi.mock("@/lib/ceypass-gate", () => ({ ceyPassRequired, accountOnHold }));
+// This tab's wallet (lib/wallet-pick.ts reads sessionStorage, not here in Node)
+const pick = vi.hoisted(() => ({ current: null as string | null }));
+const clearWalletPick = vi.hoisted(() => vi.fn(() => void (pick.current = null)));
+vi.mock("@/lib/wallet-pick", () => ({ getWalletPick: () => pick.current, clearWalletPick }));
 
-import fetchy, { FetchyError } from "@/lib/fetchy";
+import fetchy, { FetchyError, WALLET_GONE_MESSAGE } from "@/lib/fetchy";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -54,6 +58,8 @@ beforeEach(() => {
   passkeyRequired.mockReset();
   ceyPassRequired.mockReset();
   accountOnHold.mockReset();
+  pick.current = null;
+  clearWalletPick.mockClear();
   fetchMock.mockReset();
   respond(200, {});
   vi.stubGlobal("fetch", fetchMock);
@@ -347,5 +353,68 @@ describe("putRaw", () => {
     expect(error.status).toBe(403);
     expect(onUnauthorized).not.toHaveBeenCalled();
     expect(passkeyRequired).not.toHaveBeenCalled();
+  });
+});
+
+describe("this tab's wallet (web)", () => {
+  it("sends it as X-Wallet-Id", async () => {
+    pick.current = "w_web";
+    await fetchy.get("/p2p/me");
+    expect(sent().init.headers["X-Wallet-Id"]).toBe("w_web");
+  });
+
+  it("sends nothing when the tab hasn't picked one (the backend uses the first wallet)", async () => {
+    await fetchy.get("/p2p/me");
+    expect(sent().init.headers).not.toHaveProperty("X-Wallet-Id");
+  });
+
+  it("never in the Mini App: its wallet is its Telegram account's", async () => {
+    env.token = "miniapp-token";
+    pick.current = "w_web";
+    await fetchy.get("/p2p/me");
+    expect(sent().init.headers).not.toHaveProperty("X-Wallet-Id");
+  });
+
+  it("not to this app's own /api routes", async () => {
+    pick.current = "w_web";
+    await fetchy.get("/api/health");
+    expect(sent().init.headers).not.toHaveProperty("X-Wallet-Id");
+  });
+
+  it("404 wallet_not_found on a read: forgets the pick and reads the first wallet once", async () => {
+    pick.current = "w_gone";
+    fetchMock
+      .mockImplementationOnce(async () =>
+        reply(404, { message: "Wallet not found", code: "wallet_not_found" })
+      )
+      .mockImplementationOnce(async () => reply(200, { balance: 1 }));
+
+    await expect(fetchy.get("/p2p/me")).resolves.toEqual({ balance: 1 });
+
+    expect(clearWalletPick).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const retried = fetchMock.mock.calls[1][1] as { headers: Record<string, string> };
+    expect(retried.headers).not.toHaveProperty("X-Wallet-Id");
+  });
+
+  it("404 wallet_not_found on a money action: forgets the pick, never retries it", async () => {
+    pick.current = "w_gone";
+    respond(404, { message: "Wallet not found", code: "wallet_not_found" });
+
+    const error = await failure(fetchy.post("/p2p/send", { amount: 1 }));
+
+    expect(error.message).toBe(WALLET_GONE_MESSAGE);
+    expect(error.code).toBe("wallet_not_found");
+    expect(clearWalletPick).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("a read that still fails after the retry gives up (no loop)", async () => {
+    pick.current = "w_gone";
+    respond(404, { message: "Wallet not found", code: "wallet_not_found" });
+
+    await failure(fetchy.get("/p2p/me"));
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

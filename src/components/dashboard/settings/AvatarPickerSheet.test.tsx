@@ -73,9 +73,9 @@ describe("AvatarPickerSheet", () => {
     // only the seed is sent: the app draws the picture
     expect(saves[0].body).toEqual({ seed: "seed-1" });
     expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(queryClient.getQueryData<{ avatar_seed: string }>(["user-me"])?.avatar_seed).toBe(
-      "seed-1"
-    );
+    expect(
+      queryClient.getQueryData<{ avatar_seed: string }>(["user-me", "first"])?.avatar_seed
+    ).toBe("seed-1");
   });
 
   it("saves nothing when the current picture is picked again", async () => {

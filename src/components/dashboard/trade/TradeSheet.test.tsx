@@ -302,6 +302,25 @@ describe("Buy", () => {
       });
     });
 
+    it("on the web, buys into this tab's wallet (X-Wallet-Id)", async () => {
+      member();
+      sessionStorage.setItem("bd:wallet", "w_tg");
+      const links = backend("POST", "/buy/payhere-link", {
+        link: "https://sandbox.payhere.lk/pay/checkout?merchant_id=121&order_id=buy_1&hash=ABC",
+        order_id: "buy_1",
+      });
+      const opened = payHere();
+      const { user } = await open("buy");
+      await review(user);
+
+      await user.click(screen.getByRole("button", { name: /Pay රු\. 5,000\.00 with PayHere/ }));
+
+      await waitFor(() => expect(opened).toHaveLength(1));
+      expect(links[0].body).toEqual({ amount_lkr: 5000 });
+      expect(links[0].headers.get("X-Wallet-Id")).toBe("w_tg");
+      sessionStorage.clear();
+    });
+
     it("can't be paid twice while PayHere is opening", async () => {
       member();
       const links = backend("POST", "/buy/payhere-link", {

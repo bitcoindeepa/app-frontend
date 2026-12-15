@@ -10,6 +10,7 @@ import {
   useTelegramOffers,
   type TelegramOffer,
 } from "@/hooks/query/useTelegramOffers";
+import { FetchyError } from "@/lib/fetchy";
 import { dismissOffer } from "@/lib/telegram-offer-dismissals";
 import { haptic } from "@/platform";
 
@@ -69,6 +70,8 @@ function TelegramOfferCard({ offer }: { offer: TelegramOffer }) {
                 toast({ type: "success", title: `${label} added` });
               },
               onError: (e) => {
+                // The lock screen is up: they unlock, then tap Add again
+                if (e instanceof FetchyError && e.code === "passkey_required") return;
                 haptic.notify("error");
                 toast({ type: "error", title: `Couldn't add ${label}`, description: e.message });
               },

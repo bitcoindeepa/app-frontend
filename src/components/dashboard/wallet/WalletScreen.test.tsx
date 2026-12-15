@@ -11,6 +11,7 @@ import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
 import { WALLET_SETUP_TEXT } from "@/components/dashboard/wallet/WalletSetup";
 import type { DCSummary } from "@/lib/types";
 import { WalletScreen } from "@/components/dashboard/wallet/WalletScreen";
+import { getAppLockSnapshot, unlockApp } from "@/lib/app-lock";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 const sheets = vi.hoisted(() => ({
@@ -628,6 +629,23 @@ describe("Telegram accounts found in their CeyPass", () => {
     const card = await screen.findByRole("region", { name: "Add @other_account" });
     await user.click(within(card).getByRole("button", { name: "Add" }));
     expect(await screen.findByText("Couldn't add @other_account")).toBeTruthy();
+  });
+
+  it("a locked session: the lock screen asks for the passkey, no error toast", async () => {
+    member();
+    backend("GET", "/wallets/telegram-offers", { offers: [OFFER] });
+    const adds = backend(
+      "POST",
+      "/wallets/telegram-offers/100000061/add",
+      failWith(403, "Unlock with your passkey", "passkey_required")
+    );
+    const { user } = await open();
+    const card = await screen.findByRole("region", { name: "Add @other_account" });
+    await user.click(within(card).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(adds).toHaveLength(1));
+    await waitFor(() => expect(getAppLockSnapshot()).toBe(true));
+    expect(screen.queryByText("Couldn't add @other_account")).toBeNull();
+    unlockApp();
   });
 
   it("Not now hides it in this browser, without asking the backend", async () => {

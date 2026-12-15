@@ -4,6 +4,7 @@ import { TotalValueCard } from "./TotalValueCard";
 import { QuickActions } from "./QuickActions";
 import { GetStartedCard } from "./GetStartedCard";
 import { WalletSetupCard } from "./WalletSetup";
+import { TelegramOfferCards } from "./TelegramOfferCard";
 import { useWalletSetupNeeded } from "@/hooks/query/useWallets";
 import { WalletSwitcher, usePlanWalletNote, useWalletSwitcherShown } from "./WalletSwitcher";
 import { PlanSummaryCard } from "./PlanSummaryCard";
@@ -74,6 +75,9 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
       />
 
       <QuickActions />
+
+      {/* Web: Telegram accounts their CeyPass shares, added only if they choose */}
+      <TelegramOfferCards />
 
       {/* Web, no wallet yet: Link Telegram, or Use a web wallet */}
       <WalletSetupCard />

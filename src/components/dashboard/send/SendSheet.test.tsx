@@ -332,8 +332,9 @@ describe("SendSheet", () => {
       expect(screen.getByText("Delivered to Kasun P. (@kasun_77)")).toBeTruthy();
     });
 
-    it("several wallets: says which one the sats leave from, and sends from it", async () => {
+    it("several wallets: says which one the sats leave from, and sends from this tab's", async () => {
       wallet();
+      sessionStorage.setItem("bd:wallet", "w_tg");
       backend("GET", "/wallets", {
         wallets: [
           { id: "w_tg", kind: "telegram", label: "@main_account", selected: true },
@@ -351,37 +352,11 @@ describe("SendSheet", () => {
       await user.click(sendButton());
 
       expect(await screen.findByText("Sending")).toBeTruthy();
-      expect(sends[0].body).toMatchObject({ wallet_id: "w_tg" });
-      expect(approvals[0].body).toMatchObject({ wallet_id: "w_tg" });
-    });
-
-    it("says so when another tab switched wallet, and sends nothing", async () => {
-      wallet();
-      backend("GET", "/wallets", {
-        wallets: [
-          { id: "w_tg", kind: "telegram", label: "@main_account", selected: true },
-          { id: "w_web", kind: "web", label: "Web wallet", selected: false },
-        ],
-        selected_wallet_id: "w_tg",
-      });
-      backend("GET", "/passkey", passkeyStatus());
-      backend(
-        "POST",
-        "/passkey/approve/options",
-        failWith(409, "Wallet mismatch", "wallet_mismatch")
-      );
-      const sends = backend("POST", "/p2p/send", p2pTransfer());
-      const { user } = await open();
-      await review(user);
-
-      await user.click(sendButton());
-
-      expect(
-        await screen.findByText(
-          "Your wallet changed in another tab. Check the wallet and try again."
-        )
-      ).toBeTruthy();
-      expect(sends).toHaveLength(0);
+      expect(sends[0].body).not.toHaveProperty("wallet_id");
+      expect(sends[0].headers.get("X-Wallet-Id")).toBe("w_tg");
+      expect(approvals[0].headers.get("X-Wallet-Id")).toBe("w_tg");
+      sessionStorage.clear();
+      localStorage.clear();
     });
 
     it("sends the note along when there is one", async () => {

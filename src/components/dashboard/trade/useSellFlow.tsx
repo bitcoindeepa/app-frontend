@@ -22,7 +22,6 @@ import {
 } from "@/hooks/query/useSell";
 import { useWalletMetrics } from "@/hooks/query/useWalletMetrics";
 import { useP2pMe } from "@/hooks/query/useP2p";
-import { useWalletAtOpen, useWalletLoading } from "@/hooks/query/useWallets";
 import { FetchyError } from "@/lib/fetchy";
 import { fmtLkrCurrency, fmtLkrExact, fmtSatsUnit } from "@/lib/formatters";
 import { estimateSellLkr, satsForLkr } from "@/lib/sell";
@@ -92,10 +91,7 @@ export function useSellFlow({ kyc, close, open }: FlowArgs): FlowView {
   const balanceLoading = me.isLoading || (!live && summary.isLoading);
   const { data: price } = useSellPrice(open);
   const { current: bankAccount, verified, isLoading: bankLoading } = useBankAccounts();
-  // The wallet the sats leave from: the one shown when the sheet opened
-  const shownWallet = useWalletAtOpen(open);
-  const walletLoading = useWalletLoading(shownWallet);
-  const quoteM = useSellQuote(shownWallet?.id);
+  const quoteM = useSellQuote();
   const confirm = useConfirmSell();
   const { data: order } = useSellOrder(orderId ?? "");
   const secondsLeft = useSecondsLeft(quote?.expiresAt);
@@ -307,8 +303,8 @@ export function useSellFlow({ kyc, close, open }: FlowArgs): FlowView {
     );
     footer = (
       <Button
-        disabled={!amountOk || !ready || walletLoading}
-        loading={quoteM.isPending || ((kyc.loading || bankLoading || walletLoading) && amountOk)}
+        disabled={!amountOk || !ready}
+        loading={quoteM.isPending || ((kyc.loading || bankLoading) && amountOk)}
         onClick={onContinue}
       >
         Review

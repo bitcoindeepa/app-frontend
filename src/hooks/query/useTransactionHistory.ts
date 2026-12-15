@@ -2,6 +2,7 @@
 
 import { infiniteQueryOptions, useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-keys";
+import { useWalletPick, withWallet } from "@/lib/wallet-pick";
 import { useSession } from "@/hooks/useSession";
 import fetchy, { FetchyError } from "@/lib/fetchy";
 import type { SellOrder } from "@/hooks/query/useSell";
@@ -96,7 +97,7 @@ const flattenTransactions = (data: InfiniteData<TransactionPage>): TransactionHi
 
 export const transactionsOptions = (userId: string) =>
   infiniteQueryOptions({
-    queryKey: queryKeys.transactions(userId),
+    queryKey: withWallet(queryKeys.transactions(userId)),
     queryFn: async ({ pageParam }): Promise<TransactionPage> => {
       let data: RawTransaction[] | PaginatedTransactions;
       try {
@@ -133,6 +134,7 @@ export const transactionsOptions = (userId: string) =>
   });
 
 export function useTransactionHistory({ enabled = true }: { enabled?: boolean } = {}) {
+  useWalletPick();
   const session = useSession();
   const isAuthed = session.status === "authenticated";
   const userId = session.user?.id ?? "";

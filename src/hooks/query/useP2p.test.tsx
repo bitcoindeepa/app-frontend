@@ -10,7 +10,6 @@ import { backend, failWith, startBackend } from "@/test/server";
 import { signInMiniApp, signInWeb, signOut } from "@/test/session";
 import { getSessionSnapshot } from "@/lib/auth";
 import { PasskeyStepError } from "@/lib/passkey";
-import { WALLET_MISMATCH_MESSAGE } from "@/lib/wallet-mismatch";
 import {
   useP2pMe,
   useP2pSend,
@@ -100,54 +99,25 @@ describe("useP2pSend", () => {
       expect(queryClient.getQueryData(["p2p", "transfers", "tr_1"])).toEqual(transfer());
     });
 
-    it("names the wallet the sheet shows, in the approval and the send", async () => {
+    it("approves and sends from this tab's wallet (X-Wallet-Id)", async () => {
+      sessionStorage.setItem("bd:wallet", "w_tg");
       backend("GET", "/passkey", PASSKEY);
       const approvals = backend("POST", "/passkey/approve/options", {
         challenge: "abc",
         wallet: { id: "w_tg", kind: "telegram", label: "@main_account" },
       });
       const sends = backend("POST", "/p2p/send", transfer());
-      const { result } = renderHookWithClient(() => useP2pSend("w_tg"));
+      const { result } = renderHookWithClient(() => useP2pSend());
 
       await act(() => result.current.mutateAsync(INPUT));
 
-      expect(approvals[0].body).toMatchObject({ action: "p2p_send", wallet_id: "w_tg" });
-      expect(sends[0].body).toEqual({ ...INPUT, wallet_id: "w_tg" });
+      expect(approvals[0].headers.get("X-Wallet-Id")).toBe("w_tg");
+      expect(sends[0].headers.get("X-Wallet-Id")).toBe("w_tg");
+      expect(sends[0].body).toEqual(INPUT);
       // the passkey only sees the WebAuthn options, not the wallet
       expect(authenticate.mock.calls[0][0].optionsJSON).toEqual({ challenge: "abc" });
-    });
-
-    it("never approves when the approval is for another wallet", async () => {
-      backend("GET", "/passkey", PASSKEY);
-      backend("POST", "/passkey/approve/options", {
-        challenge: "abc",
-        wallet: { id: "w_web", kind: "web", label: "Web wallet" },
-      });
-      const sends = backend("POST", "/p2p/send", transfer());
-      const { result } = renderHookWithClient(() => useP2pSend("w_tg"));
-
-      const error = await failure(() => result.current.mutateAsync(INPUT));
-
-      expect(error).toBeInstanceOf(PasskeyStepError);
-      expect(error.message).toBe(WALLET_MISMATCH_MESSAGE);
-      expect(authenticate).not.toHaveBeenCalled();
-      expect(sends).toHaveLength(0);
-    });
-
-    it("says another tab switched wallet when the backend refuses it", async () => {
-      backend("GET", "/passkey", PASSKEY);
-      backend(
-        "POST",
-        "/passkey/approve/options",
-        failWith(409, "Wallet mismatch", "wallet_mismatch")
-      );
-      const sends = backend("POST", "/p2p/send", transfer());
-      const { result } = renderHookWithClient(() => useP2pSend("w_tg"));
-
-      const error = await failure(() => result.current.mutateAsync(INPUT));
-
-      expect(error.message).toBe(WALLET_MISMATCH_MESSAGE);
-      expect(sends).toHaveLength(0);
+      sessionStorage.clear();
+      localStorage.clear();
     });
 
     it("sends nothing when the member closes the passkey prompt", async () => {

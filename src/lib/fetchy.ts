@@ -14,8 +14,10 @@
  * - A 403 ceypass_required shows the Mini App's CeyPass gate (lib/ceypass-gate.ts).
  * - A 403 account_on_hold shows its on-hold screen (Mini App and web).
  * - A 409 wallet_required (web, no wallet yet) asks them to set one up (lib/wallet-setup.ts).
- * - A 409 wallet_mismatch (another tab switched wallet) says so and reads the
- *   wallet again (lib/wallet-mismatch.ts).
+ * - Web: sends this tab's wallet as X-Wallet-Id (lib/wallet-pick.ts). A 404
+ *   wallet_not_found drops that pick; a read is then tried once more on the
+ *   member's first wallet. Anything else isn't retried (it could move money
+ *   from a wallet the screen didn't show): it fails with WALLET_GONE_MESSAGE.
  * - Throws FetchyError (message + HTTP status) on non-OK responses, so TanStack
  *   Query sees them as errors.
  * - Bypasses the browser HTTP cache — TanStack Query owns caching.
@@ -27,7 +29,7 @@ import { getMiniAppToken, onUnauthorized } from "@/lib/auth";
 import { passkeyRequired } from "@/lib/app-lock";
 import { accountOnHold, ceyPassRequired } from "@/lib/ceypass-gate";
 import { walletRequired } from "@/lib/wallet-setup";
-import { WALLET_MISMATCH_MESSAGE, walletMismatch } from "@/lib/wallet-mismatch";
+import { clearWalletPick, getWalletPick } from "@/lib/wallet-pick";
 
 type FetchOptions = Omit<RequestInit, "headers" | "body"> & {
   headers?: Record<string, string>;
@@ -52,11 +54,17 @@ export class FetchyError extends Error {
 const isBackendPath = (url: string) => /^\/(?!\/)/.test(url) && !url.startsWith("/api/");
 const isAllowedUrl = (url: string) => url.startsWith("/api/") || /^https?:\/\//.test(url);
 
+/** A money action on a wallet the backend no longer knows (404 wallet_not_found) */
+export const WALLET_GONE_MESSAGE =
+  "That wallet isn't available any more. Check the wallet and try again.";
+
 async function request<T>(
   method: string,
   url: string,
   body?: unknown,
-  options: FetchOptions = {}
+  options: FetchOptions = {},
+  /** Already tried once with this tab's wallet, which the backend didn't know */
+  walletRetry = false
 ): Promise<T> {
   const { headers, ...rest } = options;
   const backend = isBackendPath(url);
@@ -67,6 +75,8 @@ async function request<T>(
     throw new Error("fetchy: NEXT_PUBLIC_API_BASE_URL is not set");
   }
   const token = backend ? getMiniAppToken() : null;
+  // Web (no Mini App token): this tab's wallet. The Mini App's is its Telegram account's.
+  const wallet = backend && !token && !walletRetry ? getWalletPick() : null;
 
   const response = await fetch(backend ? `${API_BASE_URL}${url}` : url, {
     cache: "no-store",
@@ -76,6 +86,7 @@ async function request<T>(
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(wallet ? { "X-Wallet-Id": wallet } : {}),
       ...headers,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -114,19 +125,20 @@ async function request<T>(
   if (backend && response.status === 409 && code === "wallet_required") {
     walletRequired();
   }
-  // The wallet this screen shows isn't the session's any more (switched in
-  // another tab): nothing moved. Every screen shows this message.
-  const mismatch = backend && response.status === 409 && code === "wallet_mismatch";
-  if (mismatch) walletMismatch();
+  // This tab's wallet is gone (closed, or not this member's): forget it. A
+  // read shows the first wallet instead; anything else stops, nothing moved.
+  const walletGone = !!wallet && response.status === 404 && code === "wallet_not_found";
+  if (walletGone) {
+    clearWalletPick();
+    if (method === "GET") return request<T>(method, url, body, options, true);
+  }
 
   if (!response.ok) {
     const body = data as { message?: string | string[]; code?: unknown } | undefined;
     const raw = body?.message;
     const message = Array.isArray(raw) ? raw.join(", ") : raw;
     throw new FetchyError(
-      mismatch
-        ? WALLET_MISMATCH_MESSAGE
-        : message || `Request failed with status ${response.status}`,
+      walletGone ? WALLET_GONE_MESSAGE : message || `Request failed with status ${response.status}`,
       response.status,
       typeof body?.code === "string" ? body.code : undefined,
       data

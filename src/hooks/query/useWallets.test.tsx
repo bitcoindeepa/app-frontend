@@ -2,27 +2,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, waitFor } from "@testing-library/react";
 import { telegramPlatform, webPlatform } from "@/test/platform";
-import { createTestQueryClient, failure, renderHookWithClient } from "@/test/render";
-import { API, backend, failWith, server, startBackend } from "@/test/server";
-import { http, HttpResponse } from "msw";
-import { signInWeb } from "@/test/session";
+import { createTestQueryClient, renderHookWithClient } from "@/test/render";
+import { backend, startBackend } from "@/test/server";
+import { signInMiniApp, signInWeb } from "@/test/session";
 import type { Platform } from "@/platform/types";
-import { FetchyError } from "@/lib/fetchy";
-import {
-  getWalletMismatchAt,
-  resetWalletMismatch,
-  WALLET_MISMATCH_MESSAGE,
-  walletSwitched,
-} from "@/lib/wallet-mismatch";
 import { queryKeys } from "@/lib/query-keys";
-import { useCreateBuyLink } from "@/hooks/query/useBuy";
+import { getWalletPick, withWallet } from "@/lib/wallet-pick";
 import { useSellQuote } from "@/hooks/query/useSell";
 import {
   isWalletQuery,
-  useRefreshOnWalletMismatch,
-  useSelectWallet,
-  useWalletAtOpen,
-  useWalletLoading,
+  selectWallet,
+  useCreateWebWallet,
+  useResetOnWalletPick,
+  useSessionWallet,
+  useWallets,
   type WalletList,
 } from "@/hooks/query/useWallets";
 
@@ -35,85 +28,20 @@ startBackend();
 const TG = { id: "w_tg", kind: "telegram" as const, label: "@main_account" };
 const WEB = { id: "w_web", kind: "web" as const, label: "Web wallet" };
 const list = (selected: string): WalletList => ({
-  wallets: [TG, WEB].map((w) => ({ ...w, selected: w.id === selected })),
+  wallets: [TG, WEB].map((w) => ({ ...w, selected: w.id === selected, primary: w.id === "w_tg" })),
   selected_wallet_id: selected,
 });
 
 beforeEach(async () => {
-  resetWalletMismatch();
+  sessionStorage.clear();
+  localStorage.clear();
   platform.current = webPlatform();
   await signInWeb();
   backend("GET", "/user/me", { id: "m1", wallet_status: "ready", wallet: TG });
 });
 
-describe("useWalletAtOpen", () => {
-  it("takes the wallet shown when it opens, and keeps it while open", async () => {
-    let selected = "w_tg";
-    backend("GET", "/wallets", () => list(selected));
-    const { result, queryClient, rerender } = renderHookWithClient(
-      ({ open }: { open: boolean }) => useWalletAtOpen(open),
-      { initialProps: { open: true } }
-    );
-    await waitFor(() => expect(result.current?.id).toBe("w_tg"));
-
-    // Another tab switched: this tab reads it again (on focus), but the form
-    // the user filled in still names the wallet it showed
-    selected = "w_web";
-    await act(() => queryClient.refetchQueries({ queryKey: queryKeys.wallets }));
-    expect(result.current?.id).toBe("w_tg");
-
-    // Opened again: the wallet as it is now
-    rerender({ open: false });
-    expect(result.current).toBeUndefined();
-    rerender({ open: true });
-    await waitFor(() => expect(result.current?.id).toBe("w_web"));
-  });
-
-  it("takes the wallet again after a 409 wallet_mismatch, once it's read again", async () => {
-    let selected = "w_tg";
-    backend("GET", "/wallets", () => list(selected));
-    const { result } = renderHookWithClient(() => {
-      useRefreshOnWalletMismatch();
-      return useWalletAtOpen(true);
-    });
-    await waitFor(() => expect(result.current?.id).toBe("w_tg"));
-
-    selected = "w_web";
-    backend("POST", "/sell/quote", failWith(409, "Wallet mismatch", "wallet_mismatch"));
-    const { result: quote } = renderHookWithClient(() => useSellQuote("w_tg"));
-    const error = await failure<FetchyError>(() => quote.current.mutateAsync(1000));
-
-    expect(error.message).toBe(WALLET_MISMATCH_MESSAGE);
-    expect(getWalletMismatchAt()).not.toBeNull();
-    await waitFor(() => expect(result.current?.id).toBe("w_web"));
-  });
-
-  it("takes the new wallet after a switch in this tab", async () => {
-    backend("GET", "/wallets", list("w_tg"));
-    backend("POST", "/wallets/select", list("w_web"));
-    const { result } = renderHookWithClient(() => ({
-      shown: useWalletAtOpen(true),
-      select: useSelectWallet(),
-    }));
-    await waitFor(() => expect(result.current.shown?.id).toBe("w_tg"));
-
-    await act(() => result.current.select.mutateAsync("w_web"));
-
-    await waitFor(() => expect(result.current.shown?.id).toBe("w_web"));
-  });
-
-  it("is unknown until the wallet is read after a change", () => {
-    backend("GET", "/wallets", list("w_tg"));
-    const queryClient = createTestQueryClient();
-    queryClient.setQueryData(queryKeys.wallets, list("w_tg"), { updatedAt: 1 });
-    act(() => walletSwitched());
-    const { result } = renderHookWithClient(() => useWalletAtOpen(true), { queryClient });
-    expect(result.current).toBeUndefined();
-  });
-});
-
-describe("after a wallet change", () => {
-  it("knows which queries are a wallet's", () => {
+describe("which queries are a wallet's", () => {
+  it("knows them", () => {
     expect(isWalletQuery(queryKeys.walletSummary)).toBe(true);
     expect(isWalletQuery(queryKeys.transactions("m1"))).toBe(true);
     expect(isWalletQuery(queryKeys.sellOrder("s1"))).toBe(true);
@@ -123,116 +51,80 @@ describe("after a wallet change", () => {
     expect(isWalletQuery(queryKeys.sellPrice)).toBe(false);
     expect(isWalletQuery(queryKeys.kycStatus)).toBe(false);
     expect(isWalletQuery(queryKeys.bankAccounts)).toBe(false);
-    expect(isWalletQuery(queryKeys.userMe)).toBe(false);
+  });
+});
+
+describe("this tab's wallet", () => {
+  it("is the one the backend answers for (the first wallet with no pick)", async () => {
+    const reads = backend("GET", "/wallets", list("w_tg"));
+    const { result } = renderHookWithClient(() => useSessionWallet());
+
+    await waitFor(() => expect(result.current?.id).toBe("w_tg"));
+    expect(reads[0].headers.get("X-Wallet-Id")).toBeNull();
   });
 
-  it("a switch drops the old wallet's data at once (no old balance while the new one loads)", async () => {
-    backend("POST", "/wallets/select", list("w_web"));
+  it("a switch keeps the pick for this tab (and new tabs) and reads the new wallet with it", async () => {
+    const reads = backend("GET", "/wallets", () =>
+      list(getWalletPick() === "w_web" ? "w_web" : "w_tg")
+    );
+    const { result } = renderHookWithClient(() => {
+      useResetOnWalletPick();
+      return useSessionWallet();
+    });
+    await waitFor(() => expect(result.current?.id).toBe("w_tg"));
+
+    act(() => selectWallet("w_web"));
+
+    await waitFor(() => expect(result.current?.id).toBe("w_web"));
+    expect(sessionStorage.getItem("bd:wallet")).toBe("w_web");
+    expect(localStorage.getItem("bd:last-wallet")).toBe("w_web");
+    expect(reads.at(-1)?.headers.get("X-Wallet-Id")).toBe("w_web");
+  });
+
+  it("a switch drops the old wallet's data at once; the member's own stays", async () => {
     const queryClient = createTestQueryClient();
-    queryClient.setQueryData(queryKeys.walletSummary, { total_balance: 5_000 });
+    const oldSummary = withWallet(queryKeys.walletSummary);
+    queryClient.setQueryData(oldSummary, { total_balance: 5_000 });
     queryClient.setQueryData(queryKeys.sellPrice, { rate: 1 });
-    const { result } = renderHookWithClient(() => useSelectWallet(), { queryClient });
+    renderHookWithClient(() => useResetOnWalletPick(), { queryClient });
 
-    await act(() => result.current.mutateAsync("w_web"));
+    act(() => selectWallet("w_web"));
 
-    expect(queryClient.getQueryData(queryKeys.walletSummary)).toBeUndefined();
-    // The member's data stays (read again in the background)
+    expect(queryClient.getQueryData(oldSummary)).toBeUndefined();
     expect(queryClient.getQueryData(queryKeys.sellPrice)).toEqual({ rate: 1 });
-    expect(queryClient.getQueryData(queryKeys.wallets)).toEqual(list("w_web"));
+    // The new wallet's data lives under its own key
+    expect(withWallet(queryKeys.walletSummary)).toEqual(["wallet-summary", "w_web"]);
   });
 
-  it("a 409 wallet_mismatch drops the old wallet's data", async () => {
-    backend("POST", "/buy/payhere-link", failWith(409, "Wallet mismatch", "wallet_mismatch"));
-    const queryClient = createTestQueryClient();
-    queryClient.setQueryData(queryKeys.walletSummary, { total_balance: 5_000 });
-    const { result } = renderHookWithClient(
-      () => {
-        useRefreshOnWalletMismatch();
-        return useCreateBuyLink("w_tg");
-      },
-      { queryClient }
-    );
-
-    await failure(() => result.current.mutateAsync(5_000));
-
-    await waitFor(() => expect(queryClient.getQueryData(queryKeys.walletSummary)).toBeUndefined());
-  });
-});
-
-describe("money requests name the wallet on screen", () => {
-  it("a purchase", async () => {
-    const links = backend("POST", "/buy/payhere-link", { link: "https://pay", order_id: "o1" });
-    const { result } = renderHookWithClient(() => useCreateBuyLink("w_tg"));
-    await act(() => result.current.mutateAsync(5_000));
-    expect(links[0].body).toEqual({ amount_lkr: 5_000, wallet_id: "w_tg" });
-  });
-
-  it("a sale's quote", async () => {
+  it("money requests carry no wallet field: the header names it", async () => {
+    act(() => selectWallet("w_web"));
     const quotes = backend("POST", "/sell/quote", { id: "s1" });
-    const { result } = renderHookWithClient(() => useSellQuote("w_web"));
-    await act(() => result.current.mutateAsync(1_000));
-    expect(quotes[0].body).toEqual({ sats: 1_000, wallet_id: "w_web" });
-  });
+    const { result } = renderHookWithClient(() => useSellQuote());
 
-  it("leaves it out while the wallet is unknown (Mini App, one wallet)", async () => {
-    const quotes = backend("POST", "/sell/quote", { id: "s1" });
-    const { result } = renderHookWithClient(() => useSellQuote(undefined));
     await act(() => result.current.mutateAsync(1_000));
+
     expect(quotes[0].body).toEqual({ sats: 1_000 });
-  });
-});
-
-describe("useWalletLoading (web confirm buttons wait for the wallet)", () => {
-  /** GET /wallets answers only once `release` is called */
-  function heldWallets(answer: WalletList) {
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    server.use(
-      http.get(`${API}/wallets`, async () => {
-        await gate;
-        return HttpResponse.json(answer);
-      })
-    );
-    return () => release();
-  }
-  const useShownAndLoading = () => {
-    const shown = useWalletAtOpen(true);
-    return { shown, loading: useWalletLoading(shown) };
-  };
-
-  it("is loading until the wallet is read, then not", async () => {
-    backend("GET", "/user/me", { id: "m1", wallet_status: "ready" });
-    const release = heldWallets(list("w_web"));
-    const { result } = renderHookWithClient(useShownAndLoading);
-
-    expect(result.current.loading).toBe(true);
-    release();
-    await waitFor(() => expect(result.current.shown?.id).toBe("w_web"));
-    expect(result.current.loading).toBe(false);
+    expect(quotes[0].headers.get("X-Wallet-Id")).toBe("w_web");
   });
 
-  it("doesn't wait for a member without a wallet (the request asks them to set one up)", async () => {
-    backend("GET", "/user/me", { id: "m1", wallet_status: "none" });
-    backend("GET", "/wallets", { wallets: [], selected_wallet_id: null });
-    const { result } = renderHookWithClient(useShownAndLoading);
+  it("Use a web wallet: the new wallet becomes this tab's", async () => {
+    backend("POST", "/wallets/web", list("w_web"));
+    const { result, queryClient } = renderHookWithClient(() => useCreateWebWallet());
 
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.shown).toBeUndefined();
+    await act(() => result.current.mutateAsync());
+
+    expect(getWalletPick()).toBe("w_web");
+    expect(queryClient.getQueryData(withWallet(queryKeys.wallets))).toEqual(list("w_web"));
   });
 
-  it("doesn't wait forever when the reads fail", async () => {
-    backend("GET", "/user/me", failWith(500, "down"));
-    backend("GET", "/wallets", failWith(500, "down"));
-    const { result } = renderHookWithClient(useShownAndLoading);
-
-    await waitFor(() => expect(result.current.loading).toBe(false));
-  });
-
-  it("never in the Mini App", () => {
+  it("the Mini App sends no wallet: it is its Telegram account's", async () => {
     platform.current = telegramPlatform();
-    heldWallets(list("w_tg"));
-    const { result } = renderHookWithClient(useShownAndLoading);
+    await signInMiniApp();
+    sessionStorage.setItem("bd:wallet", "w_web");
+    const reads = backend("GET", "/wallets", list("w_tg"));
+    const { result } = renderHookWithClient(() => useWallets());
 
-    expect(result.current.loading).toBe(false);
+    await waitFor(() => expect(result.current.data).toBeDefined());
+    expect(reads[0].headers.get("X-Wallet-Id")).toBeNull();
   });
 });

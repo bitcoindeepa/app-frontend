@@ -6,7 +6,6 @@ import { setPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
 import { backend, startBackend } from "@/test/server";
 import { signInWeb, signOut } from "@/test/session";
-import { resetWalletMismatch } from "@/lib/wallet-mismatch";
 import { RecentSales } from "@/components/dashboard/sell/RecentSales";
 
 vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
@@ -37,7 +36,8 @@ const ORDERS = [
 
 beforeEach(async () => {
   signOut();
-  resetWalletMismatch();
+  sessionStorage.clear();
+  localStorage.clear();
   setPlatform(webPlatform());
   await signInWeb();
   backend("GET", "/user/me", { id: "m1", wallet_status: "ready" });

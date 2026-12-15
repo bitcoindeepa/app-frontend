@@ -6,6 +6,7 @@ import { useSession } from "@/hooks/useSession";
 import { usePasskeyApproval } from "@/hooks/query/usePasskey";
 import fetchy, { FetchyError } from "@/lib/fetchy";
 import { queryKeys } from "@/lib/query-keys";
+import { useWalletPick, withWallet } from "@/lib/wallet-pick";
 import { p2pPollInterval, type P2pMe, type P2pRecipient, type P2pTransfer } from "@/lib/p2p";
 import { useDebounced } from "@/hooks/useDebounced";
 import { normalizeUsername, USERNAME_RE } from "@/lib/username";
@@ -24,7 +25,7 @@ const retryUnless4xx = (failures: number, error: unknown) =>
 
 export const p2pMeOptions = () =>
   queryOptions({
-    queryKey: queryKeys.p2pMe,
+    queryKey: withWallet(queryKeys.p2pMe),
     queryFn: () => fetchy.get<P2pMe>("/p2p/me"),
     staleTime: 15_000,
     retry: retryUnless4xx,
@@ -40,6 +41,7 @@ export const p2pTransferOptions = (id: string) =>
   });
 
 export function useP2pMe(enabled = true) {
+  useWalletPick();
   const isAuthed = useSession().status === "authenticated";
   return useQuery({ ...p2pMeOptions(), enabled: isAuthed && enabled });
 }
@@ -82,27 +84,21 @@ export function useRecipient(input: string) {
 }
 
 /**
- * Send sats. On the web each send is approved with a passkey first
- * (mandatory). `walletId`: the wallet the sheet shows (useWalletAtOpen); the
- * backend refuses another (409 wallet_mismatch), and the approval is for it.
+ * Send sats from this tab's wallet (fetchy's X-Wallet-Id). On the web each
+ * send is approved with a passkey first (mandatory), for that same wallet.
  */
-export function useP2pSend(walletId?: string) {
+export function useP2pSend() {
   const queryClient = useQueryClient();
   const approve = usePasskeyApproval();
   return useMutation({
     mutationFn: async (input: P2pSendInput) => {
-      const wallet = walletId ? { wallet_id: walletId } : {};
-      const headers = await approve(
-        {
-          action: "p2p_send",
-          to_telegram_id: input.to_telegram_id,
-          amount: input.amount,
-          idempotency_key: input.idempotency_key,
-          ...wallet,
-        },
-        { walletId }
-      );
-      return fetchy.post<P2pTransfer>("/p2p/send", { ...input, ...wallet }, { headers });
+      const headers = await approve({
+        action: "p2p_send",
+        to_telegram_id: input.to_telegram_id,
+        amount: input.amount,
+        idempotency_key: input.idempotency_key,
+      });
+      return fetchy.post<P2pTransfer>("/p2p/send", input, { headers });
     },
     onSuccess: (transfer) => {
       queryClient.setQueryData(queryKeys.p2pTransfer(transfer.id), transfer);

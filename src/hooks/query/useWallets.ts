@@ -1,13 +1,7 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-  type QueryClient,
-  type QueryKey,
-} from "@tanstack/react-query";
+import { useEffect, useSyncExternalStore } from "react";
+import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useSession } from "@/hooks/useSession";
 import { useUserMe } from "@/hooks/query/useUserMe";
 import fetchy from "@/lib/fetchy";
@@ -19,15 +13,7 @@ import {
   subscribeWalletSetup,
   walletSetupNeeded,
 } from "@/lib/wallet-setup";
-import {
-  fetchedSinceChange,
-  getServerWalletEpoch,
-  getServerWalletMismatchAt,
-  getWalletEpoch,
-  getWalletMismatchAt,
-  subscribeWalletEpoch,
-  walletSwitched,
-} from "@/lib/wallet-mismatch";
+import { pickWallet, subscribeWalletPick, useWalletPick, withWallet } from "@/lib/wallet-pick";
 import { usePlatform } from "@/platform";
 
 /**
@@ -41,7 +27,7 @@ export interface WalletView {
   label: string;
 }
 
-/** GET /wallets, POST /wallets/select, POST /wallets/web */
+/** GET /wallets, POST /wallets/web. `selected`: the wallet this request (this tab) works with */
 export interface WalletList {
   /** primary: the wallet records from before wallets (no wallet id) belong to */
   wallets: (WalletView & { selected: boolean; primary?: boolean })[];
@@ -50,9 +36,10 @@ export interface WalletList {
 }
 
 export function useWallets() {
+  useWalletPick();
   const isAuthed = useSession().status === "authenticated";
   return useQuery({
-    queryKey: queryKeys.wallets,
+    queryKey: withWallet(queryKeys.wallets),
     queryFn: () => fetchy.get<WalletList>("/wallets"),
     enabled: isAuthed,
   });
@@ -77,119 +64,53 @@ export const isWalletQuery = (key: QueryKey): boolean =>
   WALLET_QUERY_ROOTS.some((root) => root.every((part, i) => key[i] === part));
 
 /**
- * The wallet changed under this tab: drop what belongs to the old one
- * (resetQueries, so its balance can't show while the new one loads) and read
- * the rest again. `keepWallets`: the wallet list is already the new one.
+ * This tab picked another wallet (or lost its pick): drop what belonged to
+ * the old one (resetQueries: its balance can't show while the new one loads).
+ * The member's own data (prices, KYC, bank accounts, passkeys) stays.
  */
-function refreshForWallet(queryClient: QueryClient, keepWallets: boolean) {
-  void queryClient.resetQueries({ predicate: (q) => isWalletQuery(q.queryKey) });
-  void queryClient.invalidateQueries({
-    predicate: (q) =>
-      !isWalletQuery(q.queryKey) && !(keepWallets && q.queryKey[0] === queryKeys.wallets[0]),
-  });
-}
-
-/** After a switch in this tab: everything on screen is the new wallet's */
-function walletChanged(queryClient: QueryClient, list: WalletList) {
-  walletSwitched();
-  // The answer to the switch: as new as the change itself
-  queryClient.setQueryData(queryKeys.wallets, list, { updatedAt: getWalletEpoch() });
-  clearWalletRequired();
-  refreshForWallet(queryClient, true);
-}
-
-/**
- * Once in the app: a request answered 409 wallet_mismatch (another tab
- * switched wallet). Read the wallet again so the screen shows the current one.
- */
-export function useRefreshOnWalletMismatch() {
+export function useResetOnWalletPick() {
   const queryClient = useQueryClient();
-  const mismatchAt = useSyncExternalStore(
-    subscribeWalletEpoch,
-    getWalletMismatchAt,
-    getServerWalletMismatchAt
+  useEffect(
+    () =>
+      subscribeWalletPick(() => {
+        // Its observers render again, on keys that end with the new pick (withWallet)
+        void queryClient.resetQueries({
+          predicate: (q) =>
+            isWalletQuery(q.queryKey) ||
+            q.queryKey[0] === queryKeys.userMe[0] ||
+            q.queryKey[0] === queryKeys.wallets[0],
+        });
+      }),
+    [queryClient]
   );
-  useEffect(() => {
-    if (mismatchAt !== null) refreshForWallet(queryClient, false);
-  }, [mismatchAt, queryClient]);
 }
 
 /**
- * The wallet this session works with, as this tab last read it (Mini App: its
- * Telegram account's; web: the selected one). undefined while unknown, or
- * when what was read is older than the last change under this tab.
+ * The wallet this tab works with (Mini App: its Telegram account's; web: the
+ * picked one, else the member's first). undefined while unknown.
  */
 export function useSessionWallet(): WalletView | undefined {
-  // Render again on every change: what was read before it no longer counts
-  useSyncExternalStore(subscribeWalletEpoch, getWalletEpoch, getServerWalletEpoch);
-  const { data: list, dataUpdatedAt: listAt } = useWallets();
-  const { data: me, dataUpdatedAt: meAt } = useUserMe();
-  if (list && fetchedSinceChange(listAt)) {
-    const selected = list.wallets.find((w) => w.id === list.selected_wallet_id);
-    if (selected) return { id: selected.id, kind: selected.kind, label: selected.label };
-  }
-  if (me?.wallet && fetchedSinceChange(meAt)) return me.wallet;
-  return undefined;
+  const { data: list } = useWallets();
+  const { data: me } = useUserMe();
+  const selected = list?.wallets.find((w) => w.id === list.selected_wallet_id);
+  if (selected) return { id: selected.id, kind: selected.kind, label: selected.label };
+  return me?.wallet ?? undefined;
 }
 
-/**
- * The wallet a screen or sheet works with: taken when it opens (or when the
- * wallet is first known), and kept while it stays open, so a refetch can't
- * swap the wallet under a form the user filled in. Taken again after a
- * switch or a 409 wallet_mismatch. Money requests send its id (`wallet_id`).
- */
-export function useWalletAtOpen(open: boolean): WalletView | undefined {
-  const current = useSessionWallet();
-  const epoch = useSyncExternalStore(subscribeWalletEpoch, getWalletEpoch, getServerWalletEpoch);
-  const [held, setHeld] = useState<{ open: boolean; epoch: number; wallet?: WalletView }>(() => ({
-    open,
-    epoch,
-    wallet: open ? current : undefined,
-  }));
-  let next = held;
-  if (held.open !== open || held.epoch !== epoch) {
-    next = { open, epoch, wallet: open ? current : undefined };
-  }
-  if (open && !next.wallet && current) next = { ...next, wallet: current };
-  if (next !== held) setHeld(next);
-  return open ? next.wallet : undefined;
-}
+/** Web only: work with another of their wallets, in this tab */
+export const selectWallet = (walletId: string): void => pickWallet(walletId);
 
-/**
- * Web: true while the wallet a screen shows (useWalletAtOpen) is still being
- * read. Its confirm button waits, so a cold start can't send a money request
- * without `wallet_id` (the backend would answer 409 wallet_mismatch for a
- * member with several wallets). Not when the member has no wallet yet
- * (the request answers wallet_required: "Set up your wallet"), nor when the
- * reads failed (the request then explains itself). The Mini App: never.
- */
-export function useWalletLoading(shown: WalletView | undefined): boolean {
-  const web = usePlatform().kind === "web";
-  const wallets = useWallets();
-  const me = useUserMe();
-  if (!web || shown) return false;
-  if (me.data?.wallet_status === "none") return false;
-  const reading = (q: { isFetching: boolean; isPending: boolean; isError: boolean }) =>
-    q.isFetching || (q.isPending && !q.isError);
-  return reading(wallets) || reading(me);
-}
-
-/** Web only: work with another of their wallets */
-export function useSelectWallet() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (walletId: string) =>
-      fetchy.post<WalletList>("/wallets/select", { wallet_id: walletId }),
-    onSuccess: (list) => walletChanged(queryClient, list),
-  });
-}
-
-/** Web only: "Use a web wallet". Makes it (once; repeats get the same one) and selects it */
+/** Web only: "Use a web wallet". Makes it (once; repeats get the same one) and works with it here */
 export function useCreateWebWallet() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => fetchy.post<WalletList>("/wallets/web", {}),
-    onSuccess: (list) => walletChanged(queryClient, list),
+    onSuccess: (list) => {
+      if (list.selected_wallet_id) pickWallet(list.selected_wallet_id);
+      queryClient.setQueryData(withWallet(queryKeys.wallets), list);
+      clearWalletRequired();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.userMe });
+    },
   });
 }
 

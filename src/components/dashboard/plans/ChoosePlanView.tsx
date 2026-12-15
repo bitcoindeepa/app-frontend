@@ -33,7 +33,6 @@ import { useUser } from "@/hooks/useUser";
 import { useOffline } from "@/hooks/useOffline";
 import { useSession } from "@/hooks/useSession";
 import { useKycStatus } from "@/hooks/query/useKyc";
-import { useWalletAtOpen, useWalletLoading } from "@/hooks/query/useWallets";
 import { type CheckoutDetailField, checkoutDetailsMissing } from "@/hooks/query/useCheckoutDetails";
 import { CheckoutDetailsForm } from "@/components/checkout/CheckoutDetailsForm";
 import { haptic, useBackButton } from "@/platform";
@@ -76,9 +75,6 @@ export function ChoosePlanView({ asTab = false }: { asTab?: boolean }) {
   const [missing, setMissing] = useState<CheckoutDetailField[] | null>(null);
   const toast = useToast();
   const queryClient = useQueryClient();
-  // The plan pays into the wallet shown when this page opened
-  const shownWallet = useWalletAtOpen(true);
-  const walletLoading = useWalletLoading(shownWallet);
 
   const { data: fetchedPackages, isLoading: packagesLoading } = usePackages();
   const packages = fetchedPackages ?? EMPTY_PLANS;
@@ -150,14 +146,10 @@ export function ChoosePlanView({ asTab = false }: { asTab?: boolean }) {
       setPayhereLinkLoading(true);
       // With an active plan this is a switch: the backend keeps the old plan
       // until the new one's first payment goes through.
-      const result = await fetchy.post<
-        { link?: string },
-        { package_id: string; switch?: true; wallet_id?: string }
-      >("/subscription/payhere-link", {
-        package_id: plan.id,
-        ...(switching ? { switch: true as const } : {}),
-        ...(shownWallet ? { wallet_id: shownWallet.id } : {}),
-      });
+      const result = await fetchy.post<{ link?: string }, { package_id: string; switch?: true }>(
+        "/subscription/payhere-link",
+        switching ? { package_id: plan.id, switch: true } : { package_id: plan.id }
+      );
 
       if (!result.link) throw new Error("No payment link in response");
       haptic.notify("success");
@@ -172,13 +164,6 @@ export function ChoosePlanView({ asTab = false }: { asTab?: boolean }) {
       const asked = checkoutDetailsMissing(err);
       if (asked) {
         setMissing(asked);
-        return;
-      }
-      // Another tab switched wallet: nothing was set up (the app reads the wallet again)
-      if (err instanceof FetchyError && err.code === "wallet_mismatch") {
-        haptic.notify("error");
-        setConfirmOpen(false);
-        toast({ type: "error", title: "Wallet changed", description: err.message });
         return;
       }
       // 409: their plan changed meanwhile (another device, or it ended).
@@ -341,8 +326,8 @@ export function ChoosePlanView({ asTab = false }: { asTab?: boolean }) {
         footer={
           missing ? undefined : (
             <Button
-              loading={payhereLinkLoading || walletLoading}
-              disabled={offline || !selectedPlan || walletLoading}
+              loading={payhereLinkLoading}
+              disabled={offline || !selectedPlan}
               onClick={handleSubscribe}
             >
               Continue to PayHere

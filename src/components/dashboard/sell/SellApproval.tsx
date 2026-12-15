@@ -81,7 +81,7 @@ const fmtCountdown = (seconds: number) =>
 export function SellApproval({ order }: { order: SellOrder }) {
   const platform = usePlatform();
   const toast = useToast();
-  const pay = usePaySell(order.id, order.walletId);
+  const pay = usePaySell(order.id);
   // Several wallets: say which one pays (the sale's own)
   const wallets = useWalletList();
   const from = wallets.length > 1 ? wallets.find((w) => w.id === order.walletId) : undefined;

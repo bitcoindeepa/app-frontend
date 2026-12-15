@@ -4,6 +4,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { useSession } from "@/hooks/useSession";
 import fetchy from "@/lib/fetchy";
 import { queryKeys } from "@/lib/query-keys";
+import { useWalletPick, withWallet } from "@/lib/wallet-pick";
 import { normalizeUsername, USERNAME_RE } from "@/lib/username";
 import { useDebounced } from "@/hooks/useDebounced";
 import type { WalletView } from "@/hooks/query/useWallets";
@@ -50,7 +51,7 @@ export interface UserMe {
    * then. Missing on an older backend (counts as ready)
    */
   wallet_status?: "none" | "ready";
-  /** The wallet this session works with (Mini App: its Telegram account; web: the selected one) */
+  /** The wallet this request works with (Mini App: its Telegram account's; web: this tab's) */
   wallet?: WalletView | null;
 }
 
@@ -60,11 +61,12 @@ export const ceyPassConnected = (me: UserMe | undefined): boolean =>
 
 export const userMeOptions = () =>
   queryOptions({
-    queryKey: queryKeys.userMe,
+    queryKey: withWallet(queryKeys.userMe),
     queryFn: () => fetchy.get<UserMe>("/user/me"),
   });
 
 export function useUserMe() {
+  useWalletPick();
   const isAuthed = useSession().status === "authenticated";
   return useQuery({ ...userMeOptions(), enabled: isAuthed });
 }
@@ -74,7 +76,7 @@ export function useSetAvatar() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (seed: string) => fetchy.patch<UserMe>("/user/avatar", { seed }),
-    onSuccess: (me) => queryClient.setQueryData(queryKeys.userMe, me),
+    onSuccess: (me) => queryClient.setQueryData(userMeOptions().queryKey, me),
   });
 }
 
@@ -123,7 +125,7 @@ export function useClaimUsername() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (username: string) => fetchy.post<UserMe>("/user/username", { username }),
-    onSuccess: (me) => queryClient.setQueryData(queryKeys.userMe, me),
+    onSuccess: (me) => queryClient.setQueryData(userMeOptions().queryKey, me),
   });
 }
 
@@ -173,7 +175,7 @@ export function useAnswerTelegramQuestion() {
       // keepalive: "Yes" also opens Telegram, which may leave the page
       fetchy.post<void>("/user/telegram-question", { answer }, { keepalive: true }),
     onMutate: () => {
-      queryClient.setQueryData<UserMe>(queryKeys.userMe, (me) =>
+      queryClient.setQueryData<UserMe>(userMeOptions().queryKey, (me) =>
         me ? { ...me, telegram_question: null } : me
       );
     },

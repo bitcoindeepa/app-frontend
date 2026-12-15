@@ -5,8 +5,7 @@ import { stubLocation } from "@/test/dom";
 import { BTC_LKR, userMe } from "@/test/fixtures";
 import { setPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
-import { API, backend, failWith, server, startBackend } from "@/test/server";
-import { http, HttpResponse } from "msw";
+import { backend, failWith, startBackend } from "@/test/server";
 import { signInWeb, signOut } from "@/test/session";
 import { usePlatform } from "@/platform";
 import { ChoosePlanView } from "@/components/dashboard/plans/ChoosePlanView";
@@ -181,36 +180,20 @@ describe("ChoosePlanView", () => {
     expect(button.disabled).toBe(true);
   });
 
-  it("on the web, waits for the wallet before going to PayHere, then names it", async () => {
+  it("on the web, the plan pays into this tab's wallet (X-Wallet-Id)", async () => {
     member();
-    backend("GET", "/user/me", userMe({ wallet_status: "ready" }));
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    server.use(
-      http.get(`${API}/wallets`, async () => {
-        await gate;
-        return HttpResponse.json({
-          wallets: [
-            { id: "w_tg", kind: "telegram", label: "@main_account", selected: false },
-            { id: "w_web", kind: "web", label: "Web wallet", selected: true },
-          ],
-          selected_wallet_id: "w_web",
-        });
-      })
-    );
+    sessionStorage.setItem("bd:wallet", "w_web");
     const links = backend("POST", "/subscription/payhere-link", { link: "https://payhere/1" });
     const { user } = renderScreen(<ChoosePlanView asTab />);
 
     await user.click(await screen.findByRole("button", { name: /Activate Shrimp/ }));
     const sheet = await screen.findByRole("dialog", { name: "Confirm plan" });
-    const go = within(sheet).getByRole("button", { name: /Continue to PayHere/ });
-    expect((go as HTMLButtonElement).disabled).toBe(true);
+    await user.click(within(sheet).getByRole("button", { name: /Continue to PayHere/ }));
 
-    release();
-    await waitFor(() => expect((go as HTMLButtonElement).disabled).toBe(false));
-    await user.click(go);
     await waitFor(() => expect(payHere).toHaveBeenCalledWith("https://payhere/1"));
-    expect(links[0].body).toEqual({ package_id: SHRIMP, wallet_id: "w_web" });
+    expect(links[0].body).toEqual({ package_id: SHRIMP });
+    expect(links[0].headers.get("X-Wallet-Id")).toBe("w_web");
+    sessionStorage.clear();
   });
 
   it("a 409 (the plan changed meanwhile) closes the sheet and says so", async () => {

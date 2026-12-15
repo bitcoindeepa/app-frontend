@@ -4,10 +4,9 @@ import { useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { Cell } from "@/components/ui/cell";
 import { Sheet } from "@/components/ui/sheet";
-import { useToast } from "@/components/ui/toast";
 import { TelegramAppIcon } from "@/components/ui/app-icons";
 import { Emoji } from "@/components/ui/emoji";
-import { useSelectWallet, useWallets, type WalletView } from "@/hooks/query/useWallets";
+import { selectWallet, useWallets, type WalletView } from "@/hooks/query/useWallets";
 import { haptic, usePlatform } from "@/platform";
 
 function WalletIcon({ kind }: { kind: WalletView["kind"] }) {
@@ -15,15 +14,13 @@ function WalletIcon({ kind }: { kind: WalletView["kind"] }) {
 }
 
 /**
- * Web only, and only with more than one wallet: which wallet the wallet
- * screen (and every money action) works with. Shows only the selected
+ * Web only, and only with more than one wallet: which wallet this tab's
+ * wallet screen (and every money action) works with. Shows only that
  * wallet's balance; the Mini App is always its own Telegram account's.
  */
 export function WalletSwitcher() {
   const web = usePlatform().kind === "web";
   const { data } = useWallets();
-  const select = useSelectWallet();
-  const toast = useToast();
   const [open, setOpen] = useState(false);
   if (!web || !data || data.wallets.length < 2) return null;
 
@@ -49,7 +46,6 @@ export function WalletSwitcher() {
               <Cell
                 as="button"
                 aria-pressed={w.id === data.selected_wallet_id}
-                disabled={select.isPending}
                 before={<WalletIcon kind={w.kind} />}
                 after={
                   w.id === data.selected_wallet_id ? (
@@ -63,13 +59,9 @@ export function WalletSwitcher() {
                     return;
                   }
                   haptic.impact("light");
-                  select.mutate(w.id, {
-                    onSuccess: () => setOpen(false),
-                    onError: (e) => {
-                      haptic.notify("error");
-                      toast({ type: "error", title: "Couldn't switch", description: e.message });
-                    },
-                  });
+                  // This tab only: other tabs keep their own wallet
+                  selectWallet(w.id);
+                  setOpen(false);
                 }}
               >
                 {w.label}

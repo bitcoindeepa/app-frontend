@@ -2,6 +2,7 @@
 
 import { infiniteQueryOptions, useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-keys";
+import { useWalletPick, withWallet } from "@/lib/wallet-pick";
 import { useSession } from "@/hooks/useSession";
 import type { BotTransaction } from "@/lib/types";
 import fetchy, { FetchyError } from "@/lib/fetchy";
@@ -33,7 +34,7 @@ const flattenBotTransactions = (data: InfiniteData<BotTransactionPage>) =>
 // past that ends the list (see hasMore below).
 export const botTransactionsOptions = (userId: string) =>
   infiniteQueryOptions({
-    queryKey: queryKeys.botTransactions(userId),
+    queryKey: withWallet(queryKeys.botTransactions(userId)),
     queryFn: async ({ pageParam }): Promise<BotTransactionPage> => {
       let data: BotTransactionsResponse;
       try {
@@ -79,6 +80,7 @@ export const botTransactionsOptions = (userId: string) =>
   });
 
 export function useBotTransactionHistory({ enabled = true }: { enabled?: boolean } = {}) {
+  useWalletPick();
   const session = useSession();
   const isAuthed = session.status === "authenticated";
   const userId = session.user?.id ?? "";

@@ -50,7 +50,7 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
 
   return (
     <div className="stagger flex w-full flex-col gap-5">
-      {/* Web, several wallets: the balance below is the selected one's */}
+      {/* Web, several wallets: the balance below is this tab's wallet's */}
       <WalletSwitcher />
 
       <TotalValueCard

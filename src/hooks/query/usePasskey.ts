@@ -12,7 +12,6 @@ import fetchy from "@/lib/fetchy";
 import { queryKeys } from "@/lib/query-keys";
 import { locksOnOpen, unlockApp, writePasskeyHint } from "@/lib/app-lock";
 import { deviceName, PasskeyStepError } from "@/lib/passkey";
-import { WALLET_MISMATCH_MESSAGE, walletMismatch } from "@/lib/wallet-mismatch";
 import type { WalletView } from "@/hooks/query/useWallets";
 import { usePlatform } from "@/platform";
 import { useCallback } from "react";
@@ -114,17 +113,14 @@ export const useRemovePasskey = () =>
 
 /** What a passkey approval is for (the backend binds it to exactly this) */
 export type ApprovalAction =
-  | {
-      action: "p2p_send";
-      to_telegram_id: number;
-      amount: number;
-      idempotency_key: string;
-      /** The wallet the send sheet shows (409 wallet_mismatch when it isn't the session's) */
-      wallet_id?: string;
-    }
+  | { action: "p2p_send"; to_telegram_id: number; amount: number; idempotency_key: string }
   | { action: "sell_pay"; order_id: string };
 
-/** POST /passkey/approve/options: the passkey request, and the wallet the money leaves from */
+/**
+ * POST /passkey/approve/options: the passkey request, and the wallet the
+ * money leaves from (a send: this tab's; a sale: the sale's own). The
+ * approval is bound to it on the backend.
+ */
 type ApprovalOptions = PublicKeyCredentialRequestOptionsJSON & {
   wallet?: WalletView | null;
 };
@@ -140,11 +136,7 @@ export function usePasskeyApproval() {
   const queryClient = useQueryClient();
 
   return useCallback(
-    async (
-      action: ApprovalAction,
-      /** `walletId`: the wallet the screen shows; the approval must name it */
-      expect: { walletId?: string | null } = {}
-    ): Promise<Record<string, string>> => {
+    async (action: ApprovalAction): Promise<Record<string, string>> => {
       if (kind !== "web") return {};
       try {
         let status = await queryClient.fetchQuery(passkeyStatusOptions());
@@ -163,19 +155,12 @@ export function usePasskeyApproval() {
           writePasskeyHint(locksOnOpen(status));
           unlockApp();
         }
+        // `wallet` is for the screens ("From …"), not for the browser's passkey prompt
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const { wallet, ...optionsJSON } = await fetchy.post<ApprovalOptions>(
           "/passkey/approve/options",
           action
         );
-        // Never approve for a wallet other than the one on screen
-        if (
-          wallet &&
-          expect.walletId &&
-          wallet.id.toLowerCase() !== expect.walletId.toLowerCase()
-        ) {
-          walletMismatch();
-          throw new PasskeyStepError(WALLET_MISMATCH_MESSAGE, false);
-        }
         const response = await startAuthentication({ optionsJSON });
         return { "X-Passkey-Assertion": toBase64Url(JSON.stringify(response)) };
       } catch (error) {

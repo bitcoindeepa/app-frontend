@@ -129,6 +129,7 @@ beforeEach(async () => {
   setPlatform(webPlatform());
   assign = stubLocation("/dashboard").assign;
   localStorage.clear();
+  sessionStorage.clear();
   router.push.mockReset();
   Object.values(sheets).forEach((spy) => spy.mockReset());
   await signInWeb();
@@ -465,25 +466,28 @@ describe("several wallets (one CeyPass account)", () => {
     wallet_id: "w_tg",
   };
 
-  it("web: switches wallets and reads everything again for the new one", async () => {
+  it("web: switches this tab's wallet and reads everything again for it", async () => {
     member();
-    backend("GET", "/wallets", list("w_tg"));
-    const selects = backend("POST", "/wallets/select", list("w_web"));
+    backend("GET", "/wallets", (req) =>
+      list(req.headers.get("X-Wallet-Id") === "w_web" ? "w_web" : "w_tg")
+    );
     const { user } = await open();
 
     const chip = await screen.findByRole("button", { name: /^Wallet: @main_account/ });
-    let summaries = 0;
-    backend("GET", "/transaction/dca-summary", () => {
-      summaries++;
-      return walletSummary({ total_balance: 7_000 });
-    });
+    const summaries = backend("GET", "/transaction/dca-summary", (req) =>
+      walletSummary({
+        total_balance: req.headers.get("X-Wallet-Id") === "w_web" ? 7_000 : 1_000,
+      })
+    );
     await user.click(chip);
     await user.click(await screen.findByRole("button", { name: /Web wallet/ }));
 
-    await waitFor(() => expect(selects).toHaveLength(1));
-    expect(selects[0].body).toEqual({ wallet_id: "w_web" });
-    // Only the selected wallet's balance
-    await waitFor(() => expect(summaries).toBeGreaterThan(0));
+    // This tab only (and where a new tab starts)
+    expect(sessionStorage.getItem("bd:wallet")).toBe("w_web");
+    expect(localStorage.getItem("bd:last-wallet")).toBe("w_web");
+    // Only the picked wallet's balance
+    await waitFor(() => expect(summaries.length).toBeGreaterThan(0));
+    expect(summaries.at(-1)?.headers.get("X-Wallet-Id")).toBe("w_web");
     await waitFor(() =>
       expect(balance().getAttribute("aria-label")).toBe("Balance 7,000 sats. Tap to switch units")
     );

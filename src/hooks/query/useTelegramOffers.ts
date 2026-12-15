@@ -4,14 +4,15 @@ import { useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/hooks/useSession";
 import { isWalletQuery } from "@/hooks/query/useWallets";
-import fetchy from "@/lib/fetchy";
+import fetchy, { FetchyError } from "@/lib/fetchy";
+import { useToast } from "@/components/ui/toast";
+import { haptic, usePlatform } from "@/platform";
 import { queryKeys } from "@/lib/query-keys";
 import {
   getDismissedOffers,
   getServerDismissedOffers,
   subscribeDismissedOffers,
 } from "@/lib/telegram-offer-dismissals";
-import { usePlatform } from "@/platform";
 
 /** A Telegram account their CeyPass shares that could become one of their wallets */
 export interface TelegramOffer {
@@ -42,12 +43,36 @@ export function useTelegramOffers(): TelegramOffer[] {
   return (data?.offers ?? []).filter((offer) => !dismissed.includes(offer.telegram_id));
 }
 
-/** "Add": it becomes one of their wallets; everything about wallets is read again */
+/** Why an Add was refused (`offer_not_found`): the backend's words suggest a retry that won't help */
+export const OFFER_GONE_MESSAGE = "It may have been removed from your CeyPass, or added already.";
+
+/**
+ * "Add": it becomes one of their wallets; everything about wallets is read
+ * again. The toasts are here, not in `mutate`'s callbacks: reading the offers
+ * again unmounts the card (the account is no longer offered), and callbacks
+ * passed to `mutate` don't run once their component is gone.
+ */
 export function useAddTelegramOffer() {
   const queryClient = useQueryClient();
+  const toast = useToast();
   return useMutation({
-    mutationFn: (telegramId: string) =>
-      fetchy.post<{ added: true }>(`/wallets/telegram-offers/${telegramId}/add`, {}),
+    mutationFn: (offer: TelegramOffer) =>
+      fetchy.post<{ added: true }>(`/wallets/telegram-offers/${offer.telegram_id}/add`, {}),
+    onSuccess: (_data, offer) => {
+      haptic.notify("success");
+      toast({ type: "success", title: capitalized(`${offerLabel(offer)} added`) });
+    },
+    onError: (e, offer) => {
+      // The lock screen is up: they unlock, then tap Add again
+      if (e instanceof FetchyError && e.code === "passkey_required") return;
+      haptic.notify("error");
+      toast({
+        type: "error",
+        title: `Couldn't add ${offerLabel(offer)}`,
+        description:
+          e instanceof FetchyError && e.code === "offer_not_found" ? OFFER_GONE_MESSAGE : e.message,
+      });
+    },
     onSettled: () =>
       queryClient.invalidateQueries({
         predicate: (q) =>
@@ -62,3 +87,5 @@ export function useAddTelegramOffer() {
 /** "@name", or "a Telegram account" when it has no username */
 export const offerLabel = (offer: TelegramOffer): string =>
   offer.username ? `@${offer.username}` : "a Telegram account";
+
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

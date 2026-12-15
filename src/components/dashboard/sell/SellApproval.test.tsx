@@ -97,6 +97,22 @@ describe("SellApproval", () => {
     });
   });
 
+  describe("several wallets", () => {
+    const wallets = {
+      wallets: [
+        { id: "w_tg", kind: "telegram", label: "@main_account", selected: true },
+        { id: "w_web", kind: "web", label: "Web wallet", selected: false },
+      ],
+      selected_wallet_id: "w_tg",
+    };
+
+    it("says which wallet pays: the sale's own", async () => {
+      backend("GET", "/wallets", wallets);
+      renderScreen(<SellApproval order={waiting({}, { walletId: "w_web" })} />);
+      expect(await screen.findByText("From your web wallet")).toBeTruthy();
+    });
+  });
+
   describe("paying on the web", () => {
     it("asks for the passkey for this order, then pays", async () => {
       const approvals = withPasskey();

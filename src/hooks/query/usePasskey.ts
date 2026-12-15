@@ -12,6 +12,7 @@ import fetchy from "@/lib/fetchy";
 import { queryKeys } from "@/lib/query-keys";
 import { locksOnOpen, unlockApp, writePasskeyHint } from "@/lib/app-lock";
 import { deviceName, PasskeyStepError } from "@/lib/passkey";
+import type { WalletView } from "@/hooks/query/useWallets";
 import { usePlatform } from "@/platform";
 import { useCallback } from "react";
 
@@ -116,6 +117,15 @@ export type ApprovalAction =
   | { action: "sell_pay"; order_id: string };
 
 /**
+ * POST /passkey/approve/options: the passkey request, and the wallet the
+ * money leaves from (a send: this tab's; a sale: the sale's own). The
+ * approval is bound to it on the backend.
+ */
+type ApprovalOptions = PublicKeyCredentialRequestOptionsJSON & {
+  wallet?: WalletView | null;
+};
+
+/**
  * Approve one send or sale payment with a passkey (web/PWA; mandatory
  * there). Resolves to the headers to send with that request; inside
  * Telegram (no passkeys) to none. A member without a passkey is asked to
@@ -145,7 +155,9 @@ export function usePasskeyApproval() {
           writePasskeyHint(locksOnOpen(status));
           unlockApp();
         }
-        const optionsJSON = await fetchy.post<PublicKeyCredentialRequestOptionsJSON>(
+        // `wallet` is for the screens ("From …"), not for the browser's passkey prompt
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { wallet, ...optionsJSON } = await fetchy.post<ApprovalOptions>(
           "/passkey/approve/options",
           action
         );

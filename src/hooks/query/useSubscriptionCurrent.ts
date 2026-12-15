@@ -4,6 +4,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useSession } from "@/hooks/useSession";
 import fetchy, { FetchyError } from "@/lib/fetchy";
 import { queryKeys } from "@/lib/query-keys";
+import { useWalletPick, withWallet } from "@/lib/wallet-pick";
 import type { Subscription } from "@/lib/types";
 
 // Shape actually returned by the external API — package name/price are
@@ -20,11 +21,15 @@ interface RawSubscription {
   updated_at: string;
   is_active: boolean;
   user_id?: string;
+  /** Missing on an older backend */
+  wallet_id?: string | null;
+  /** The plan's latest successful charge, whichever wallet it pays into. Missing on an older backend */
+  last_reward_at?: string | null;
 }
 
 export const subscriptionCurrentOptions = () =>
   queryOptions({
-    queryKey: queryKeys.subscriptionCurrent,
+    queryKey: withWallet(queryKeys.subscriptionCurrent),
     queryFn: async (): Promise<Subscription | null> => {
       let sub: RawSubscription;
       try {
@@ -47,11 +52,14 @@ export const subscriptionCurrentOptions = () =>
         packageId: sub.package_id,
         userId: sub.user_id,
         payhereSubId: sub.payhere_sub_id,
+        walletId: sub.wallet_id ?? null,
+        lastRewardAt: sub.last_reward_at,
       };
     },
   });
 
 export function useSubscriptionCurrent() {
+  useWalletPick();
   const isAuthed = useSession().status === "authenticated";
   return useQuery({ ...subscriptionCurrentOptions(), enabled: isAuthed });
 }

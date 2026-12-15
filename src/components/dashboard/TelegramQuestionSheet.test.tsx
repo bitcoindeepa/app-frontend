@@ -51,6 +51,36 @@ describe("TelegramQuestionSheet", () => {
     expect(telegramStep.saidNo("user_1")).toBe(true);
   });
 
+  it("No makes a web wallet for a member without one (their choice)", async () => {
+    backend(
+      "GET",
+      "/user/me",
+      userMe({ telegram_id: null, telegram_question: "pending", wallet_status: "none" })
+    );
+    backend("POST", "/user/telegram-question", {});
+    const made = backend("POST", "/wallets/web", {
+      wallets: [{ id: "w_web", kind: "web", label: "Web wallet", selected: true }],
+      selected_wallet_id: "w_web",
+    });
+    const { user } = renderScreen(<TelegramQuestionSheet />);
+    await user.click(await screen.findByRole("button", { name: "No" }));
+    await waitFor(() => expect(made).toHaveLength(1));
+  });
+
+  it("No doesn't make another wallet for a member who has one", async () => {
+    backend(
+      "GET",
+      "/user/me",
+      userMe({ telegram_id: null, telegram_question: "pending", wallet_status: "ready" })
+    );
+    const answers = backend("POST", "/user/telegram-question", {});
+    const made = backend("POST", "/wallets/web", {});
+    const { user } = renderScreen(<TelegramQuestionSheet />);
+    await user.click(await screen.findByRole("button", { name: "No" }));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    expect(made).toHaveLength(0);
+  });
+
   it("Yes answers and opens the Mini App", async () => {
     backend("GET", "/user/me", userMe({ telegram_id: null, telegram_question: "pending" }));
     const answers = backend("POST", "/user/telegram-question", {});

@@ -47,12 +47,15 @@ export interface PlanSummaryCardProps {
   /** Date of the latest successful plan charge (the last reward). */
   lastRewardAt?: string;
   isLoading?: boolean;
+  /** "Pays into @main_account": which wallet the plan pays into (members with several wallets) */
+  walletNote?: string | null;
 }
 
 export function PlanSummaryCard({
   subscription,
   lastRewardAt,
   isLoading = false,
+  walletNote,
 }: PlanSummaryCardProps) {
   const router = useRouter();
 
@@ -89,14 +92,22 @@ export function PlanSummaryCard({
             }
             subtitle={
               subscription ? (
-                <span className="flex items-baseline gap-0.5">
-                  <span className="text-link text-[14px] leading-4 font-bold">
-                    {fmtLkrCurrency(subscription.price)}
+                <>
+                  <span className="flex items-baseline gap-0.5">
+                    <span className="text-link text-[14px] leading-4 font-bold">
+                      {fmtLkrCurrency(subscription.price)}
+                    </span>
+                    <span className="text-ink3 text-[12px] leading-4">
+                      /{subscription.planType === "weekly" ? "week" : "month"}
+                    </span>
                   </span>
-                  <span className="text-ink3 text-[12px] leading-4">
-                    /{subscription.planType === "weekly" ? "week" : "month"}
-                  </span>
-                </span>
+                  {/* Its own line: on a narrow screen it would be cut off after the price */}
+                  {walletNote && (
+                    <span className="text-ink3 mt-0.5 block truncate text-[12px] leading-4">
+                      {walletNote}
+                    </span>
+                  )}
+                </>
               ) : (
                 <span className="text-[14px]">Start a DCA plan to stack sats automatically</span>
               )

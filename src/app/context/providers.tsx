@@ -13,6 +13,7 @@ import { TELEGRAM_BOT_URL } from "@/lib/constants";
 import { walletJoinErrorMessage } from "@/lib/auth";
 import { CeyPassGate } from "@/components/auth/CeyPassGate";
 import { Analytics } from "@/components/analytics/Analytics";
+import { useResetOnWalletPick } from "@/hooks/query/useWallets";
 import ThemeProvider from "./theme";
 
 // Signs the Telegram user in on launch (and after the session ends),
@@ -51,6 +52,12 @@ function BotWalletOnLaunch() {
   return null;
 }
 
+/** This tab picked another wallet: drop the old one's data */
+function WalletPickReset() {
+  useResetOnWalletPick();
+  return null;
+}
+
 function makeQueryClient() {
   return new QueryClient({
     defaultOptions: {
@@ -81,6 +88,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
         <QueryClientProvider client={queryClient}>
           {/* Needs the query client (useSession). */}
           <RegisterUserOnLaunch />
+          <WalletPickReset />
           <ToastProvider>
             <BotWalletOnLaunch />
             <OfflineBanner />

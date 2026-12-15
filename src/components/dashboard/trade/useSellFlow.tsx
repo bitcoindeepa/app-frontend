@@ -40,6 +40,7 @@ import { ErrorRow, HoldButton, LockRow, ReviewHeader } from "./parts";
 import { fmtFeePercent } from "./useBuyFlow";
 import { verifyCopy } from "./verify-copy";
 import { MovableHint } from "./MovableBalance";
+import { useMoneyWallet } from "@/hooks/query/useWallets";
 
 function useSecondsLeft(expiresAt: string | undefined) {
   const [now, setNow] = useState(() => Date.now());
@@ -75,6 +76,8 @@ export function useSellFlow({ kyc, close, open }: FlowArgs): FlowView {
   // summary when /p2p/me isn't available (P2P off, an old login): its numbers
   // are older but agree with each other.
   const me = useP2pMe(open);
+  // The wallet the sats leave from (this tab's), named when there are several
+  const fromWallet = useMoneyWallet();
   const { refetch: refetchMe } = me;
   // Read it again on every open: a sale or send paid moments ago (in the bot
   // chat too) may not have reached the cached value yet
@@ -330,6 +333,7 @@ export function useSellFlow({ kyc, close, open }: FlowArgs): FlowView {
         {quoteM.error instanceof Error && <ErrorRow>{quoteM.error.message}</ErrorRow>}
         <KeyValueList
           rows={[
+            ...(fromWallet ? [{ k: "From", v: fromWallet.label }] : []),
             { k: "You sell", v: fmtSatsUnit(quote.sats) },
             { k: "Value", v: fmtLkrExact(quote.grossLkr) },
             {

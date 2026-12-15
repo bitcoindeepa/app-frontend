@@ -70,6 +70,7 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
     return ceyPassConnectMessage(error);
   });
   const handled = useRef(false);
+  const initDataRaw = platform.launch?.initDataRaw;
 
   // Back from CeyPass: once per page load, then off the address
   useEffect(() => {
@@ -83,13 +84,21 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
     url.searchParams.delete("ceypass");
     url.searchParams.delete("ceypass_error");
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
-    if (connected) {
-      clearCeyPassGate();
+    if (!connected) return;
+    void (async () => {
+      // Sign in again from this launch's initData: the login checks this
+      // Telegram account with CeyPass once more (e.g. one removed from their
+      // CeyPass and now linked again) and says what the gate should show.
+      // Without it (too old, refused, failed): let them in as before
+      const relogin = initDataRaw ? await signInWithTelegram(initDataRaw).catch(() => null) : null;
+      if (!relogin || relogin.rejected) clearCeyPassGate();
       void queryClient.invalidateQueries();
+      const login = getCeyPassGateSnapshot().login;
+      if (relogin && !relogin.rejected && login && login.status !== "connected") return;
       haptic.notify("success");
       toast({ type: "success", title: "CeyPass connected" });
-    }
-  }, [inMiniApp, queryClient, toast]);
+    })();
+  }, [inMiniApp, initDataRaw, queryClient, toast]);
 
   const fromState = ceyPassGateReason(state, requiredByBackend);
   const reason: CeyPassGateReason | null =
@@ -338,6 +347,24 @@ function GateScreen({
             </p>
           )}
           {action}
+          {connect.openedInBrowser && reason !== "on_hold" && reason !== "unavailable" && (
+            // CeyPass opened in the phone's browser (passkeys work there)
+            <>
+              <p className="text-ink3 text-center text-[13px] leading-4 font-semibold">
+                Finish connecting in your browser, then come back here.
+              </p>
+              <Button
+                variant="text"
+                size="text"
+                onClick={() => {
+                  haptic.impact("light");
+                  void connect.checkNow();
+                }}
+              >
+                I&apos;ve finished
+              </Button>
+            </>
+          )}
           {reason === "on_hold" ? (
             // On hold: the bot chat is only where support is, not a way to keep using it
             supportChat

@@ -99,6 +99,27 @@ describe("useP2pSend", () => {
       expect(queryClient.getQueryData(["p2p", "transfers", "tr_1"])).toEqual(transfer());
     });
 
+    it("approves and sends from this tab's wallet (X-Wallet-Id)", async () => {
+      sessionStorage.setItem("bd:wallet", "w_tg");
+      backend("GET", "/passkey", PASSKEY);
+      const approvals = backend("POST", "/passkey/approve/options", {
+        challenge: "abc",
+        wallet: { id: "w_tg", kind: "telegram", label: "@main_account" },
+      });
+      const sends = backend("POST", "/p2p/send", transfer());
+      const { result } = renderHookWithClient(() => useP2pSend());
+
+      await act(() => result.current.mutateAsync(INPUT));
+
+      expect(approvals[0].headers.get("X-Wallet-Id")).toBe("w_tg");
+      expect(sends[0].headers.get("X-Wallet-Id")).toBe("w_tg");
+      expect(sends[0].body).toEqual(INPUT);
+      // the passkey only sees the WebAuthn options, not the wallet
+      expect(authenticate.mock.calls[0][0].optionsJSON).toEqual({ challenge: "abc" });
+      sessionStorage.clear();
+      localStorage.clear();
+    });
+
     it("sends nothing when the member closes the passkey prompt", async () => {
       backend("GET", "/passkey", PASSKEY);
       backend("POST", "/passkey/approve/options", { challenge: "abc" });

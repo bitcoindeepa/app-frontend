@@ -13,6 +13,7 @@ import { useAppLock } from "@/hooks/useAppLock";
 import { PasskeyLock } from "@/components/passkey/PasskeyLock";
 import { TelegramQuestionSheet } from "@/components/dashboard/TelegramQuestionSheet";
 import { AnalyticsConsentBanner } from "@/components/analytics/AnalyticsConsentBanner";
+import { WalletSetupSheet } from "@/components/dashboard/wallet/WalletSetup";
 import WalletLoading from "./loading";
 import ActivityLoading from "./activity/loading";
 import NewsLoading from "./news/loading";
@@ -90,6 +91,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {!appLocked && status === "authenticated" && <TelegramQuestionSheet />}
       {/* Analytics consent, a little while after they arrive; never over the lock */}
       {!appLocked && status === "authenticated" && <AnalyticsConsentBanner />}
+      {/* Web: a money action before they chose a wallet (409 wallet_required) */}
+      {!appLocked && status === "authenticated" && <WalletSetupSheet />}
       <div
         inert={appLocked}
         aria-hidden={appLocked || undefined}

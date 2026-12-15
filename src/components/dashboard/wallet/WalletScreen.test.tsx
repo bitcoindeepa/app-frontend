@@ -474,6 +474,9 @@ describe("several wallets (one CeyPass account)", () => {
     const { user } = await open();
 
     const chip = await screen.findByRole("button", { name: /^Wallet: @main_account/ });
+    // On the balance card, in place of its "Total value" label
+    expect(hero().contains(chip)).toBe(true);
+    expect(hero().textContent).not.toContain("Total value");
     const summaries = backend("GET", "/transaction/dca-summary", (req) =>
       walletSummary({
         total_balance: req.headers.get("X-Wallet-Id") === "w_web" ? 7_000 : 1_000,
@@ -500,6 +503,7 @@ describe("several wallets (one CeyPass account)", () => {
     await open();
     await waitFor(() => expect(lists).toHaveLength(1));
     expect(screen.queryByRole("button", { name: /^Wallet:/ })).toBeNull();
+    expect(hero().textContent).toContain("Total value");
   });
 
   it("Mini App: no switcher (it's always its own Telegram account)", async () => {

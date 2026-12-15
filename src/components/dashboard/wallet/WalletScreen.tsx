@@ -5,7 +5,7 @@ import { QuickActions } from "./QuickActions";
 import { GetStartedCard } from "./GetStartedCard";
 import { WalletSetupCard } from "./WalletSetup";
 import { useWalletSetupNeeded } from "@/hooks/query/useWallets";
-import { WalletSwitcher, usePlanWalletNote } from "./WalletSwitcher";
+import { WalletSwitcher, usePlanWalletNote, useWalletSwitcherShown } from "./WalletSwitcher";
 import { PlanSummaryCard } from "./PlanSummaryCard";
 import { PerformanceGrid } from "./PerformanceGrid";
 import { PortfolioChart } from "./PortfolioChart";
@@ -23,6 +23,7 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
   const { openCalculator } = useSheets();
   const planWalletNote = usePlanWalletNote(subscription?.walletId);
   const noWallet = useWalletSetupNeeded();
+  const switcherShown = useWalletSwitcherShown();
 
   const {
     transactions,
@@ -52,9 +53,6 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
 
   return (
     <div className="stagger flex w-full flex-col gap-5">
-      {/* Web, several wallets: the balance below is this tab's wallet's */}
-      <WalletSwitcher />
-
       <TotalValueCard
         totalLkr={totalLkr}
         totalSats={totalSats}
@@ -62,6 +60,8 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
         potLkr={potLkr}
         balanceAvailable={balanceAvailable}
         noWallet={noWallet}
+        // Web, several wallets: the balance is this tab's wallet's
+        walletSwitch={switcherShown ? <WalletSwitcher /> : undefined}
         changePercent={changePercent}
         changeLkr={changeLkr}
         visible={visible}

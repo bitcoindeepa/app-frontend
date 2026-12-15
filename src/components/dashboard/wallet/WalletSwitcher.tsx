@@ -1,28 +1,36 @@
 "use client";
 
 import { useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check } from "lucide-react";
 import { Cell } from "@/components/ui/cell";
 import { Sheet } from "@/components/ui/sheet";
 import { TelegramAppIcon } from "@/components/ui/app-icons";
 import { Emoji } from "@/components/ui/emoji";
 import { selectWallet, useWallets, type WalletView } from "@/hooks/query/useWallets";
 import { haptic, usePlatform } from "@/platform";
+import { ChipChevron } from "./TotalValueCard";
 
 function WalletIcon({ kind }: { kind: WalletView["kind"] }) {
   return kind === "telegram" ? <TelegramAppIcon size={30} /> : <Emoji src="/emoji/wallet.webp" />;
 }
 
-/**
- * Web only, and only with more than one wallet: which wallet this tab's
- * wallet screen (and every money action) works with. Shows only that
- * wallet's balance; the Mini App is always its own Telegram account's.
- */
-export function WalletSwitcher() {
+/** Web only, and only with more than one wallet: the Mini App is always its own Telegram account's */
+export function useWalletSwitcherShown(): boolean {
   const web = usePlatform().kind === "web";
   const { data } = useWallets();
+  return web && !!data && data.wallets.length > 1;
+}
+
+/**
+ * The chip at the top left of the balance card (in place of "Total value"):
+ * which wallet this tab's wallet screen (and every money action) works with.
+ * The card shows only that wallet's balance. Render it only when
+ * useWalletSwitcherShown() says so.
+ */
+export function WalletSwitcher() {
+  const { data } = useWallets();
   const [open, setOpen] = useState(false);
-  if (!web || !data || data.wallets.length < 2) return null;
+  if (!data) return null;
 
   const current = data.wallets.find((w) => w.id === data.selected_wallet_id);
   return (
@@ -34,10 +42,10 @@ export function WalletSwitcher() {
           haptic.impact("light");
           setOpen(true);
         }}
-        className="press bg-chip text-foreground flex h-9 items-center gap-1.5 self-start rounded-full border-0 px-3 text-[14px] font-semibold"
+        className="press hit bg-onbrand-tile text-onbrand-tile-ink inline-flex h-7 min-w-0 items-center gap-1 rounded-lg border-0 pr-1.5 pl-2.5 text-[13px] leading-4 font-bold"
       >
-        {current?.label ?? "Choose a wallet"}
-        <ChevronDown className="size-4" strokeWidth={2.5} aria-hidden />
+        <span className="truncate">{current?.label ?? "Choose a wallet"}</span>
+        <ChipChevron />
       </button>
       <Sheet open={open} onOpenChange={setOpen} title="Your wallets">
         <ul className="flex flex-col gap-2 px-4 pb-2" aria-label="Your wallets">

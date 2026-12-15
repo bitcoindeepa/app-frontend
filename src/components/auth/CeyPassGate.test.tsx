@@ -20,10 +20,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 startBackend();
 
 const replaceState = vi.fn();
-let assign: ReturnType<typeof vi.fn>;
+let platform: ReturnType<typeof telegramPlatform>;
 
 function open(url = "/dashboard?tab=wallet") {
-  assign = stubLocation(url).assign;
+  stubLocation(url);
   vi.spyOn(window.history, "replaceState").mockImplementation(replaceState);
   return renderScreen(
     <CeyPassGate>
@@ -63,7 +63,7 @@ beforeEach(() => {
   signOut();
   account();
   backend("GET", "/auth/ceypass", { enabled: true, required: true });
-  setPlatform(telegramPlatform());
+  platform = setPlatform(telegramPlatform());
   act(() => clearCeyPassGate());
   replaceState.mockReset();
 });
@@ -83,9 +83,15 @@ describe("CeyPassGate", () => {
     const { user } = open();
     await user.click(await screen.findByRole("button", { name: "Connect CeyPass" }));
     await waitFor(() =>
-      expect(assign).toHaveBeenCalledWith("https://api.test/auth/ceypass/miniapp-start?t=one-time")
+      expect(platform.openLink).toHaveBeenCalledWith(
+        "https://api.test/auth/ceypass/miniapp-start?t=one-time"
+      )
     );
-    expect(connects[0].body).toEqual({ return_to: "/dashboard?tab=wallet", init_data: INIT_DATA });
+    expect(connects[0].body).toEqual({
+      return_to: "/dashboard?tab=wallet",
+      init_data: INIT_DATA,
+      in_browser: true,
+    });
     expect(screen.queryByText("The wallet")).toBeNull();
   });
 
@@ -192,12 +198,15 @@ describe("CeyPassGate", () => {
     expect(screen.queryByRole("button", { name: "Connect CeyPass" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Use a different CeyPass account" }));
     await waitFor(() =>
-      expect(assign).toHaveBeenCalledWith("https://api.test/auth/ceypass/miniapp-start?t=switch")
+      expect(platform.openLink).toHaveBeenCalledWith(
+        "https://api.test/auth/ceypass/miniapp-start?t=switch"
+      )
     );
     expect(connects[0].body).toEqual({
       return_to: "/dashboard?tab=wallet",
       init_data: INIT_DATA,
       switch_account: true,
+      in_browser: true,
     });
   });
 
@@ -264,13 +273,16 @@ describe("CeyPassGate", () => {
     ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Connect CeyPass" }));
     await waitFor(() =>
-      expect(assign).toHaveBeenCalledWith("https://api.test/auth/ceypass/miniapp-start?t=one-time")
+      expect(platform.openLink).toHaveBeenCalledWith(
+        "https://api.test/auth/ceypass/miniapp-start?t=one-time"
+      )
     );
     expect(connects).toHaveLength(1);
     expect(connects[0].body).toEqual({
       return_to: "/dashboard?tab=wallet",
       init_data: INIT_DATA,
       switch_account: true,
+      in_browser: true,
     });
     expect(screen.queryByText("The wallet")).toBeNull();
   });
@@ -286,6 +298,41 @@ describe("CeyPassGate", () => {
     expect(logins).toHaveLength(1);
     expect(logins[0].body).toMatchObject({ initData: INIT_DATA });
     expect(replaceState).toHaveBeenCalledWith(null, "", "/dashboard?tab=wallet");
+  });
+
+  it("connects in the phone's browser (passkeys), and lets them in once they're back", async () => {
+    backend("POST", "/auth/ceypass/connect", {
+      url: "https://api.test/auth/ceypass/miniapp-start?t=one-time&browser=1",
+    });
+    const logins = backend("POST", "/auth/telegram/miniapp", () =>
+      miniAppLogin({ ceypass: { status: "connect_required" } })
+    );
+    act(() => setCeyPassLogin({ status: "connect_required" }));
+    const { user } = open();
+    await user.click(await screen.findByRole("button", { name: "Connect CeyPass" }));
+    expect(
+      await screen.findByText("Finish connecting in your browser, then come back here.")
+    ).toBeTruthy();
+    // The button is ready again: the Mini App stayed open
+    expect(
+      (screen.getByRole("button", { name: "Connect CeyPass" }) as HTMLButtonElement).disabled
+    ).toBe(false);
+
+    // "I've finished" before CeyPass is done: the gate stays
+    await user.click(screen.getByRole("button", { name: "I've finished" }));
+    await waitFor(() => expect(logins).toHaveLength(1));
+    expect(logins[0].body).toMatchObject({ initData: INIT_DATA });
+    expect(screen.getByRole("heading", { name: "Connect CeyPass to continue" })).toBeTruthy();
+
+    // Back in Telegram once it's connected: signed in again, and let in
+    backend("POST", "/auth/telegram/miniapp", () =>
+      miniAppLogin({ ceypass: { status: "connected" } })
+    );
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(await screen.findByText("The wallet")).toBeTruthy();
+    expect(await screen.findByText("CeyPass connected")).toBeTruthy();
   });
 
   it("back from CeyPass, but this Telegram account still isn't linked: the gate stays", async () => {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { KeyValueList } from "@/components/ui/section";
 import { useBuyPrice, useCreateBuyLink } from "@/hooks/query/useBuy";
+import { useMoneyWallet } from "@/hooks/query/useWallets";
 import { type CheckoutDetailField, checkoutDetailsMissing } from "@/hooks/query/useCheckoutDetails";
 import { CheckoutDetailsForm } from "@/components/checkout/CheckoutDetailsForm";
 import { estimateBuy } from "@/lib/buy";
@@ -49,6 +50,8 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
     isFetching: priceFetching,
   } = useBuyPrice(open);
   const createLink = useCreateBuyLink();
+  // Several wallets: the sats go to this tab's
+  const toWallet = useMoneyWallet();
   const { reset: resetCreateLink } = createLink;
   const redirectToPayHere = usePayHereRedirect();
 
@@ -272,7 +275,7 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
               { k: `Fees (${fmtFeePercent(feeBps)})`, v: fmtLkrExact(estimate.feeLkr) },
               { k: "Rate", v: `${fmtLkrCurrency(price.btcLkrPrice)} / BTC` },
               { k: "Pay with", v: "PayHere" },
-              { k: "Sats go to", v: "Your Bitcoin Deepa wallet" },
+              { k: "Sats go to", v: toWallet?.label ?? "Your Bitcoin Deepa wallet" },
             ]}
           />
           <p className="text-ink3 mt-3 px-1 text-center text-[12px] leading-4 font-semibold">

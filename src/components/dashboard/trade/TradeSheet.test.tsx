@@ -278,6 +278,25 @@ describe("Buy", () => {
       expect(within(dialog).getByText("රු. 200.00")).toBeTruthy();
       expect(within(dialog).getByText("රු. 30,000,000.00 / BTC")).toBeTruthy();
       expect(within(dialog).getByText(/Up to රු\. 250,000\.00 a day/)).toBeTruthy();
+      // One wallet: nothing to tell apart
+      expect(within(dialog).getByText("Your Bitcoin Deepa wallet")).toBeTruthy();
+    });
+
+    it("several wallets: names the one the sats go to", async () => {
+      member();
+      backend("GET", "/wallets", {
+        wallets: [
+          { id: "w_tg", kind: "telegram", label: "@main_account", selected: false },
+          { id: "w_web", kind: "web", label: "Web wallet", selected: true },
+        ],
+        selected_wallet_id: "w_web",
+      });
+      const { user } = await open("buy");
+      await review(user);
+
+      const dialog = screen.getByRole("dialog", { name: "Review purchase" });
+      await waitFor(() => expect(within(dialog).getByText("Web wallet")).toBeTruthy());
+      expect(within(dialog).queryByText("Your Bitcoin Deepa wallet")).toBeNull();
     });
 
     it("creates a checkout for the amount and hands the browser to PayHere by POST", async () => {

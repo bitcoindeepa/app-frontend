@@ -144,7 +144,7 @@ export function useWalletList(): WalletView[] {
 /**
  * The wallet this tab's money actions use, when the member has more than one
  * (else null: with one wallet there's nothing to tell apart). Send, Sell and
- * Buy name it.
+ * Buy name it (Buy's "Sats go to" row).
  */
 export function useMoneyWallet(): WalletView | null {
   const wallet = useSessionWallet();

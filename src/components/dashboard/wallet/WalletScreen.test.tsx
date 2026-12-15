@@ -12,6 +12,7 @@ import { WALLET_SETUP_TEXT } from "@/components/dashboard/wallet/WalletSetup";
 import type { DCSummary } from "@/lib/types";
 import { WalletScreen } from "@/components/dashboard/wallet/WalletScreen";
 import { getAppLockSnapshot, unlockApp } from "@/lib/app-lock";
+import { OFFER_GONE_MESSAGE } from "@/hooks/query/useTelegramOffers";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 const sheets = vi.hoisted(() => ({
@@ -483,7 +484,10 @@ describe("several wallets (one CeyPass account)", () => {
         total_balance: req.headers.get("X-Wallet-Id") === "w_web" ? 7_000 : 1_000,
       })
     );
+    expect(chip.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(chip.getAttribute("aria-expanded")).toBe("false");
     await user.click(chip);
+    expect(chip.getAttribute("aria-expanded")).toBe("true");
     await user.click(await screen.findByRole("button", { name: /Web wallet/ }));
 
     // This tab only (and where a new tab starts)
@@ -523,7 +527,19 @@ describe("several wallets (one CeyPass account)", () => {
     backend("GET", "/subscription/current", PLAN);
     backend("GET", "/wallets", list("w_web"));
     await open();
-    expect(await screen.findByText(/on @main_account/)).toBeTruthy();
+    expect(await screen.findByText("Pays into @main_account")).toBeTruthy();
+  });
+
+  it("dates the plan's last reward from the plan, not from this tab's wallet", async () => {
+    member();
+    backend("GET", "/subscription/current", {
+      ...PLAN,
+      last_reward_at: "2026-11-20T04:30:00Z",
+    });
+    backend("GET", "/wallets", list("w_web"));
+    await open();
+    const card = (await screen.findByText("Last reward")).parentElement!;
+    await waitFor(() => expect(card.textContent).toContain("20 Nov"));
   });
 
   it("no wallet note with a single wallet", async () => {
@@ -532,7 +548,7 @@ describe("several wallets (one CeyPass account)", () => {
     const lists = backend("GET", "/wallets", list("w_tg", [TG]));
     await open();
     await waitFor(() => expect(lists).toHaveLength(1));
-    expect(screen.queryByText(/on @main_account/)).toBeNull();
+    expect(screen.queryByText(/Pays into/)).toBeNull();
   });
 
   describe("Set up your wallet", () => {
@@ -629,6 +645,38 @@ describe("Telegram accounts found in their CeyPass", () => {
     const card = await screen.findByRole("region", { name: "Add @other_account" });
     await user.click(within(card).getByRole("button", { name: "Add" }));
     expect(await screen.findByText("Couldn't add @other_account")).toBeTruthy();
+    // Not the backend's "Refresh and try again": that wouldn't help
+    expect(screen.getByText(OFFER_GONE_MESSAGE)).toBeTruthy();
+  });
+
+  it("says so even when the card is gone by then (no longer offered)", async () => {
+    member();
+    let offered = [{ telegram_id: "100000062", username: null }];
+    backend("GET", "/wallets/telegram-offers", () => ({ offers: offered }));
+    backend("POST", "/wallets/telegram-offers/100000062/add", () => {
+      offered = [];
+      return { added: true };
+    });
+    const { user } = await open();
+    const card = await screen.findByRole("region", { name: "Add a Telegram account" });
+    await user.click(within(card).getByRole("button", { name: "Add" }));
+    // Capitalised when it has no username
+    expect(await screen.findByText("A Telegram account added")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Add a Telegram account" })).toBeNull()
+    );
+  });
+
+  it("titles wrap instead of being cut off", async () => {
+    member();
+    backend("GET", "/wallets/telegram-offers", {
+      offers: [{ telegram_id: "100000064", username: "a_rather_long_username_32_chars" }],
+    });
+    await open();
+    const title = await screen.findByRole("heading", {
+      name: "Add @a_rather_long_username_32_chars as a wallet?",
+    });
+    expect(title.className).not.toContain("truncate");
   });
 
   it("a locked session: the lock screen asks for the passkey, no error toast", async () => {

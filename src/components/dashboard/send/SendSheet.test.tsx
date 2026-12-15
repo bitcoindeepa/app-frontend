@@ -346,6 +346,9 @@ describe("SendSheet", () => {
       const sends = backend("POST", "/p2p/send", p2pTransfer());
       backend("GET", "/p2p/transfers/tr_12345678abcd", p2pTransfer());
       const { user } = await open();
+      await waitFor(() =>
+        expect(screen.getByText(/You have/).textContent).toContain("sats movable in @main_account")
+      );
       await review(user);
 
       expect(await screen.findByText("@main_account")).toBeTruthy();

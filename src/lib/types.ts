@@ -58,6 +58,8 @@ export interface Subscription {
   payhereSubId?: string;
   /** The wallet the plan pays into (multi-wallet); null/undefined: the member's first one */
   walletId?: string | null;
+  /** Its latest successful charge (null: none yet; undefined: an older backend didn't say) */
+  lastRewardAt?: string | null;
 }
 
 export type ActivityType =

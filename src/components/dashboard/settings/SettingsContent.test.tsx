@@ -62,6 +62,41 @@ afterEach(() => {
 });
 
 describe("SettingsContent", () => {
+  it("web: lets them add a Telegram account they said Not now to on the wallet", async () => {
+    let offered = [
+      { telegram_id: "100000061", username: "kamal_tg" },
+      { telegram_id: "100000062", username: null },
+    ];
+    backend("GET", "/wallets/telegram-offers", () => ({ offers: offered }));
+    const adds = backend("POST", "/wallets/telegram-offers/100000061/add", () => {
+      offered = offered.filter((o) => o.telegram_id !== "100000061");
+      return { added: true };
+    });
+    // Not now on @kamal_tg only, in this browser
+    localStorage.setItem("bd:telegram-offers-dismissed", JSON.stringify(["100000061"]));
+    const { user } = await open();
+
+    const add = await screen.findByRole("button", { name: "Add @kamal_tg as a wallet" });
+    // One still on the wallet's card isn't repeated here
+    expect(screen.queryByRole("button", { name: "Add a Telegram account as a wallet" })).toBeNull();
+
+    await user.click(add);
+    await waitFor(() => expect(adds).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Add @kamal_tg as a wallet" })).toBeNull()
+    );
+  });
+
+  it("Mini App: no Telegram offers here (web only)", async () => {
+    const reads = backend("GET", "/wallets/telegram-offers", { offers: [] });
+    await signOut();
+    setPlatform(telegramPlatform());
+    await signInMiniApp();
+    await open();
+    await screen.findByText("Hide balances");
+    expect(reads).toHaveLength(0);
+  });
+
   it("offers to connect CeyPass", async () => {
     await open();
     expect(await screen.findByText("CeyPass row")).toBeTruthy();

@@ -23,9 +23,9 @@ export interface TelegramOffer {
 
 /**
  * Web only: GET /wallets/telegram-offers (worked out live from CeyPass by
- * the backend), less the ones this browser said "Not now" to.
+ * the backend), split by whether this browser said "Not now" to them.
  */
-export function useTelegramOffers(): TelegramOffer[] {
+function useOffersByDismissal(): { open: TelegramOffer[]; dismissed: TelegramOffer[] } {
   const web = usePlatform().kind === "web";
   const isAuthed = useSession().status === "authenticated";
   const dismissed = useSyncExternalStore(
@@ -40,7 +40,21 @@ export function useTelegramOffers(): TelegramOffer[] {
     // Not worth an error anywhere: no card
     retry: false,
   });
-  return (data?.offers ?? []).filter((offer) => !dismissed.includes(offer.telegram_id));
+  const offers = data?.offers ?? [];
+  return {
+    open: offers.filter((offer) => !dismissed.includes(offer.telegram_id)),
+    dismissed: offers.filter((offer) => dismissed.includes(offer.telegram_id)),
+  };
+}
+
+/** The wallet's offer cards: less the ones this browser said "Not now" to */
+export function useTelegramOffers(): TelegramOffer[] {
+  return useOffersByDismissal().open;
+}
+
+/** Settings: the ones this browser said "Not now" to, still on their CeyPass */
+export function useDismissedTelegramOffers(): TelegramOffer[] {
+  return useOffersByDismissal().dismissed;
 }
 
 /** Why an Add was refused (`offer_not_found`): the backend's words suggest a retry that won't help */

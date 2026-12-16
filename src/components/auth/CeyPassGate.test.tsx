@@ -375,6 +375,62 @@ describe("CeyPassGate", () => {
     expect(await screen.findByText("The wallet")).toBeTruthy();
   });
 
+  describe("on the web, once Bitcoin Deepa lost access (revoked on CeyPass)", () => {
+    beforeEach(async () => {
+      setPlatform(webPlatform());
+      await signInWeb();
+      backend(
+        "GET",
+        "/user/me",
+        userMe({ ceypass_link_id: "lnk_abcdefgh12", ceypass_state: "needs_reconnect" })
+      );
+    });
+
+    it("asks them to connect again instead of showing the app, then goes to CeyPass", async () => {
+      const connects = backend("POST", "/auth/ceypass/connect", {
+        url: "https://api.test/auth/ceypass/web-start?t=one-time",
+      });
+      const { user } = open();
+      expect(await screen.findByRole("heading", { name: "Connect CeyPass again" })).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Bitcoin Deepa lost access to your CeyPass account. Connect it again to keep going."
+        )
+      ).toBeTruthy();
+      expect(screen.queryByText("The wallet")).toBeNull();
+      // No bot chat on the web: they may not use Telegram
+      expect(screen.queryByRole("button", { name: "Open the bot chat" })).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Connect CeyPass" }));
+      await waitFor(() =>
+        expect(window.location.assign).toHaveBeenCalledWith(
+          "https://api.test/auth/ceypass/web-start?t=one-time"
+        )
+      );
+      expect(connects[0].body).toEqual({ return_to: "/dashboard?tab=wallet" });
+    });
+
+    it("can log out from there", async () => {
+      const logouts = backend("POST", "/auth/logout", () => new Response(null, { status: 204 }));
+      const { user } = open();
+      await user.click(await screen.findByRole("button", { name: "Log out" }));
+      await waitFor(() => expect(logouts).toHaveLength(1));
+    });
+
+    it("back from CeyPass connected: lets them in and drops the parameter", async () => {
+      backend("GET", "/user/me", userMe({ ceypass_link_id: "lnk_abcdefgh12" }));
+      open("/dashboard?tab=wallet&ceypass=connected");
+      expect(await screen.findByText("The wallet")).toBeTruthy();
+      expect(await screen.findByText("CeyPass connected")).toBeTruthy();
+      expect(replaceState).toHaveBeenCalledWith(null, "", "/dashboard?tab=wallet");
+    });
+
+    it("lets a connected web member in", async () => {
+      backend("GET", "/user/me", userMe({ ceypass_link_id: "lnk_abcdefgh12" }));
+      open();
+      expect(await screen.findByText("The wallet")).toBeTruthy();
+    });
+  });
+
   describe("connect again (Bitcoin Deepa lost access to their CeyPass)", () => {
     it("says so when the login says reconnect", async () => {
       act(() => setCeyPassLogin({ status: "connect_required", reconnect: true }));

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { usePlatform } from "@/platform";
+import { sharedCall } from "@/lib/shared-call";
 import { loginWithMiniAppInitData, MiniAppLoginError, type MiniAppLoginResponse } from "@/lib/auth";
 import { useSession } from "@/hooks/useSession";
 import { setCeyPassLogin } from "@/lib/ceypass-gate";
@@ -25,7 +26,16 @@ export type TelegramSignInResult =
       });
 
 /** Exchanges the launch initData for a session; also tells the CeyPass gate what the login said */
-export async function signInWithTelegram(initDataRaw: string): Promise<TelegramSignInResult> {
+/**
+ * Sign in from this launch's initData. Coming back from the browser fires
+ * several checks at once (visibilitychange, focus, the gate): they share one
+ * request while it runs (sharedCall).
+ */
+export function signInWithTelegram(initDataRaw: string): Promise<TelegramSignInResult> {
+  return sharedCall("telegram-sign-in", initDataRaw, () => signInOnce(initDataRaw));
+}
+
+async function signInOnce(initDataRaw: string): Promise<TelegramSignInResult> {
   try {
     const { walletLinked, canMessage, ceypass, walletJoinError, isRegistered } =
       await loginWithMiniAppInitData(initDataRaw);

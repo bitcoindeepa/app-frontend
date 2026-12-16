@@ -29,6 +29,12 @@ describe("/ceypass-connected (a Mini App connect, finished in the phone's browse
     ).toBeTruthy();
   });
 
+  it("connected, but their Telegram account wasn't added (Link Telegram unticked)", async () => {
+    open("ceypass_error=telegram_not_linked");
+    expect(await screen.findByRole("heading", { name: "Telegram wasn't added" })).toBeTruthy();
+    expect(screen.getByText(/keep “Link Telegram” ticked/)).toBeTruthy();
+  });
+
   it("cancelled, or the Telegram session ended meanwhile", async () => {
     open("ceypass_error=cancelled");
     expect(

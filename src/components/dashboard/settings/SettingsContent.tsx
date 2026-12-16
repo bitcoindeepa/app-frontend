@@ -28,6 +28,7 @@ import { PayoutAccountSection } from "./PayoutAccountSection";
 import { PasskeySection } from "./PasskeySection";
 import { CeyPassRow } from "./CeyPassRow";
 import { TelegramLinkRow } from "./TelegramLinkRow";
+import { TelegramOffersRows } from "./TelegramOffersRow";
 import { useCeyPassEnabled } from "@/hooks/query/useCeyPass";
 import { analyticsOn, setConsent, useConsent } from "@/lib/analytics";
 
@@ -192,7 +193,8 @@ export function SettingsContent({
   className?: string;
 }) {
   const router = useRouter();
-  const { kind, launch } = usePlatform();
+  const platform = usePlatform();
+  const { kind, launch } = platform;
   const initDataRaw = launch?.initDataRaw;
   // The Mini App's sign-in (useRegisterUser's key, so useAuthGuard sees a refusal)
   const { mutateAsync: signInAgain } = useMutation({
@@ -231,6 +233,22 @@ export function SettingsContent({
       }
     );
   };
+  // Ends sessions they may not mean to: ask first (Telegram's popup in the
+  // Mini App, the confirm sheet on the web)
+  const logOutEverywhere = async () => {
+    haptic.impact("light");
+    const confirmed = await platform.confirm({
+      title: "Log out of all devices?",
+      message:
+        kind === "telegram"
+          ? "This logs you out on every other phone and browser. You stay logged in here."
+          : "This logs you out on every phone and browser, this one too. You'll need to log in again.",
+      confirmText: "Log out everywhere",
+      cancelText: "Cancel",
+      destructive: true,
+    });
+    if (confirmed) logOut(true);
+  };
   const { preference, setPreference } = useTheme();
   const { visible, toggle } = useBalanceVisible();
 
@@ -259,6 +277,7 @@ export function SettingsContent({
           <UsernameRow />
           {ceyPassEnabled && <CeyPassRow />}
           <TelegramLinkRow />
+          <TelegramOffersRows />
           <ListRow
             icon={<Icon name="eye" className="text-ink2" />}
             title="Hide balances"
@@ -288,7 +307,7 @@ export function SettingsContent({
           />
         )}
         <ListRow
-          onClick={() => logOut(true)}
+          onClick={() => void logOutEverywhere()}
           icon={<Icon name="logout" className="text-loss" />}
           title={<span className="text-loss">Log out of all devices</span>}
           subtitle={

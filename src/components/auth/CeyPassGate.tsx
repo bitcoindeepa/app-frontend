@@ -10,6 +10,7 @@ import { GatedAccount } from "@/components/auth/GatedAccount";
 import { useToast } from "@/components/ui/toast";
 import { useConnectCeyPass, useCeyPassRequired } from "@/hooks/query/useCeyPass";
 import { useUserMe } from "@/hooks/query/useUserMe";
+import { useSession } from "@/hooks/useSession";
 import { signInWithTelegram } from "@/hooks/useRegisterUser";
 import { ceyPassConnectMessage, RECONNECT_SAME_ACCOUNT_MESSAGE } from "@/lib/auth";
 import {
@@ -22,7 +23,7 @@ import {
   type CeyPassGateReason,
   type CeyPassLoginResult,
 } from "@/lib/ceypass-gate";
-import { TELEGRAM_BOT_URL } from "@/lib/constants";
+import { SUPPORT_EMAIL, TELEGRAM_BOT_URL } from "@/lib/constants";
 import { queryKeys } from "@/lib/query-keys";
 import { FetchyError } from "@/lib/fetchy";
 import { haptic, usePlatform } from "@/platform";
@@ -45,8 +46,10 @@ export const ON_HOLD_RECHECK_MS = 30_000;
  * but whose link died (`ceypass_state` needs_reconnect) is asked to connect
  * again. A member whose CeyPass account is on hold (the login's `on_hold`,
  * a 403 account_on_hold, or `GET /user/me` `ceypass_state`) gets "Your
- * account is on hold", with no Connect: in the Mini App and on the web. The
- * web app is otherwise untouched.
+ * account is on hold", with no Connect: in the Mini App and on the web. On
+ * the web the screen also shows when their link died (needs_reconnect: they
+ * revoked us on CeyPass), with Connect again and Log out instead of the bot
+ * chat; the web app is otherwise untouched.
  */
 export function CeyPassGate({ children }: { children: React.ReactNode }) {
   const platform = usePlatform();
@@ -72,9 +75,10 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
   const handled = useRef(false);
   const initDataRaw = platform.launch?.initDataRaw;
 
-  // Back from CeyPass: once per page load, then off the address
+  // Back from CeyPass: once per page load, then off the address (on the web
+  // there's no initData: the profile is read again and lets them in)
   useEffect(() => {
-    if (!inMiniApp || handled.current) return;
+    if (handled.current) return;
     handled.current = true;
     const url = new URL(window.location.href);
     if (url.pathname !== RETURN_PATH) return;
@@ -106,7 +110,9 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
       ? "on_hold"
       : inMiniApp
         ? fromState
-        : null;
+        : me?.ceypass_state === "needs_reconnect"
+          ? "connect_required"
+          : null;
   const onHold = reason === "on_hold";
 
   // On hold: ask for the profile again now, every 30 s and on focus, so a
@@ -165,9 +171,14 @@ function GateScreen({
   onConnectError: (message: string | null) => void;
 }) {
   const platform = usePlatform();
+  const inMiniApp = platform.kind === "telegram";
   const initDataRaw = platform.launch?.initDataRaw;
   const queryClient = useQueryClient();
   const connect = useConnectCeyPass();
+  const { logout } = useSession();
+  const logOut = useMutation({ mutationFn: () => logout(false) });
+  // "I've finished": checking, then "not yet" when nothing changed
+  const [finishCheck, setFinishCheck] = useState<"idle" | "checking" | "not_yet">("idle");
   // "Try again": the launch check once more (the login answers CeyPass's state again)
   const retry = useMutation({
     mutationFn: async () => {
@@ -199,6 +210,17 @@ function GateScreen({
       Open the bot chat
     </Button>
   );
+  const emailSupport = SUPPORT_EMAIL && (
+    <Button
+      variant="secondary"
+      onClick={() => {
+        haptic.impact("light");
+        window.location.assign(`mailto:${SUPPORT_EMAIL}`);
+      }}
+    >
+      Email support
+    </Button>
+  );
   const supportChat = (
     <Button
       variant="secondary"
@@ -219,6 +241,7 @@ function GateScreen({
       onClick={() => {
         haptic.impact("medium");
         onConnectError(null);
+        setFinishCheck("idle");
         connect.mutate(
           { returnTo: GATE_RETURN_TO, switchAccount },
           {
@@ -241,8 +264,11 @@ function GateScreen({
   if (reason === "on_hold") {
     art = <BigEmoji src="/emoji/animated/exclamation-mark.webp" />;
     title = "Your account is on hold";
-    // Support runs in the bot chat (the app has no other channel)
-    message = "Your CeyPass account is on hold. Contact support in the bot chat.";
+    // Support runs in the bot chat; on the web they may not use Telegram: email
+    message =
+      inMiniApp || !SUPPORT_EMAIL
+        ? "Your CeyPass account is on hold. Contact support in the bot chat."
+        : `Your CeyPass account is on hold. Email us at ${SUPPORT_EMAIL} and we'll help.`;
   } else if (reason === "unavailable") {
     art = <BigEmoji src="/emoji/animated/microscope.webp" />;
     title = "CeyPass is unavailable";
@@ -328,9 +354,11 @@ function GateScreen({
       </div>
     );
     title = reconnect ? "Connect CeyPass again" : "Connect CeyPass to continue";
-    message = reconnect
-      ? "Bitcoin Deepa lost access to your CeyPass account. Connect it again to keep going."
-      : "Bitcoin Deepa now uses CeyPass, your Ceylon Cash account, to keep your account safe. Connect it once to keep going.";
+    message = !reconnect
+      ? "Bitcoin Deepa now uses CeyPass, your Ceylon Cash account, to keep your account safe. Connect it once to keep going."
+      : login?.reason === "telegram_removed"
+        ? "This Telegram account is no longer on your CeyPass. Connect CeyPass again to add it back and keep going."
+        : "Bitcoin Deepa lost access to your CeyPass account. Connect it again to keep going.";
     action = connectButton();
   }
 
@@ -356,17 +384,55 @@ function GateScreen({
               <Button
                 variant="text"
                 size="text"
+                loading={finishCheck === "checking"}
+                disabled={finishCheck === "checking"}
                 onClick={() => {
                   haptic.impact("light");
-                  void connect.checkNow();
+                  setFinishCheck("checking");
+                  void connect
+                    .checkNow()
+                    .catch(() => false)
+                    .then((connected) => {
+                      if (!connected) haptic.notify("warning");
+                      setFinishCheck(connected ? "idle" : "not_yet");
+                    });
                 }}
               >
                 I&apos;ve finished
               </Button>
+              {finishCheck === "not_yet" && (
+                <p
+                  role="status"
+                  className="text-ink3 text-center text-[13px] leading-4 font-semibold"
+                >
+                  Not connected yet. Finish in your browser, or tap Connect CeyPass to start again.
+                </p>
+              )}
             </>
           )}
-          {reason === "on_hold" ? (
-            // On hold: the bot chat is only where support is, not a way to keep using it
+          {!inMiniApp ? (
+            // The web: they may have no Telegram; signing out is the way off this screen
+            <>
+              {reason === "on_hold" && (emailSupport || supportChat)}
+              {logOut.isError && (
+                <p role="alert" className="text-loss text-center text-[13px] font-semibold">
+                  Couldn&apos;t log out. Try again.
+                </p>
+              )}
+              <Button
+                variant="secondary"
+                loading={logOut.isPending}
+                disabled={logOut.isPending}
+                onClick={() => {
+                  haptic.impact("light");
+                  logOut.mutate();
+                }}
+              >
+                Log out
+              </Button>
+            </>
+          ) : reason === "on_hold" ? (
+            // The Mini App on hold: the bot chat is only where support is, not a way to keep using it
             supportChat
           ) : (
             <>

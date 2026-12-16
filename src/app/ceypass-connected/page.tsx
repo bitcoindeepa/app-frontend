@@ -12,6 +12,8 @@ function errorMessage(code: string): string {
   switch (code) {
     case "cancelled":
       return "Connecting was cancelled. Go back to Telegram to try again.";
+    case "telegram_not_linked":
+      return "Your Telegram account wasn't added to your CeyPass, so Bitcoin Deepa in Telegram is still locked. Go back to Telegram, tap Connect CeyPass and keep “Link Telegram” ticked.";
     case "signed_out":
       return "Your Bitcoin Deepa session in Telegram ended. Open Bitcoin Deepa in Telegram again and try again.";
     default:
@@ -37,7 +39,9 @@ function Content() {
     return (
       <StatusScreen
         art={<BigEmoji src="/emoji/animated/cross-mark.webp" />}
-        title="CeyPass wasn't connected"
+        title={
+          error === "telegram_not_linked" ? "Telegram wasn't added" : "CeyPass wasn't connected"
+        }
         actions={backToTelegram}
       >
         {errorMessage(error ?? "")}

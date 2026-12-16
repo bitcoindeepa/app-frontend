@@ -136,18 +136,25 @@ export function useConnectCeyPass() {
     if (succeeded) reset();
   }, [succeeded, reset]);
 
-  const checking = useRef(false);
-  const checkNow = async () => {
-    if (checking.current) return;
-    checking.current = true;
-    try {
-      if (await checkBrowserConnect(initData, queryClient)) {
-        setOpenedInBrowser(false);
-        toast({ type: "success", title: "CeyPass connected" });
+  // One check at a time: a second call (focus right after visibilitychange,
+  // or "I've finished") gets the running one's answer
+  const checking = useRef<Promise<boolean> | null>(null);
+  const checkNow = (): Promise<boolean> => {
+    if (checking.current) return checking.current;
+    const run = (async () => {
+      try {
+        const connected = await checkBrowserConnect(initData, queryClient);
+        if (connected) {
+          setOpenedInBrowser(false);
+          toast({ type: "success", title: "CeyPass connected" });
+        }
+        return connected;
+      } finally {
+        checking.current = null;
       }
-    } finally {
-      checking.current = false;
-    }
+    })();
+    checking.current = run;
+    return run;
   };
   const checkRef = useRef(checkNow);
   useEffect(() => {

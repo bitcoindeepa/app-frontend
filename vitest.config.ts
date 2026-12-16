@@ -13,6 +13,7 @@ export default defineConfig({
     // Node unless a file asks for a browser with `// @vitest-environment jsdom`
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}"],
+    setupFiles: ["src/test/setup.ts"],
     // The backend the tests talk to (see src/test/server.ts)
     env: { NEXT_PUBLIC_API_BASE_URL: "https://api.test" },
     restoreMocks: true,

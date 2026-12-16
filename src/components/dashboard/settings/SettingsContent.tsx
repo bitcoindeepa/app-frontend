@@ -28,6 +28,7 @@ import { PayoutAccountSection } from "./PayoutAccountSection";
 import { PasskeySection } from "./PasskeySection";
 import { CeyPassRow } from "./CeyPassRow";
 import { TelegramLinkRow } from "./TelegramLinkRow";
+import { TelegramOffersRows } from "./TelegramOffersRow";
 import { useCeyPassEnabled } from "@/hooks/query/useCeyPass";
 
 type KycStatus = NonNullable<User["kycStatus"]>;
@@ -238,6 +239,7 @@ export function SettingsContent({
           <UsernameRow />
           {ceyPassEnabled && <CeyPassRow />}
           <TelegramLinkRow />
+          <TelegramOffersRows />
           <ListRow
             icon={<Icon name="eye" className="text-ink2" />}
             title="Hide balances"

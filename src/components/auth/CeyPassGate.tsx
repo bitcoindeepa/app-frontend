@@ -328,9 +328,11 @@ function GateScreen({
       </div>
     );
     title = reconnect ? "Connect CeyPass again" : "Connect CeyPass to continue";
-    message = reconnect
-      ? "Bitcoin Deepa lost access to your CeyPass account. Connect it again to keep going."
-      : "Bitcoin Deepa now uses CeyPass, your Ceylon Cash account, to keep your account safe. Connect it once to keep going.";
+    message = !reconnect
+      ? "Bitcoin Deepa now uses CeyPass, your Ceylon Cash account, to keep your account safe. Connect it once to keep going."
+      : login?.reason === "telegram_removed"
+        ? "This Telegram account is no longer on your CeyPass. Connect CeyPass again to add it back and keep going."
+        : "Bitcoin Deepa lost access to your CeyPass account. Connect it again to keep going.";
     action = connectButton();
   }
 

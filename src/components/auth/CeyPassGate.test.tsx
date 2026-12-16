@@ -386,6 +386,20 @@ describe("CeyPassGate", () => {
       expect(screen.getByRole("button", { name: "Connect CeyPass" })).toBeTruthy();
     });
 
+    it("says the Telegram account was removed from their CeyPass", async () => {
+      act(() =>
+        setCeyPassLogin({ status: "connect_required", reconnect: true, reason: "telegram_removed" })
+      );
+      open();
+      expect(await screen.findByRole("heading", { name: "Connect CeyPass again" })).toBeTruthy();
+      expect(
+        screen.getByText(
+          "This Telegram account is no longer on your CeyPass. Connect CeyPass again to add it back and keep going."
+        )
+      ).toBeTruthy();
+      expect(screen.queryByText(/lost access/)).toBeNull();
+    });
+
     it("says so after a reload, from the profile", async () => {
       await signInMiniApp();
       backend(

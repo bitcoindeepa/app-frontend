@@ -43,7 +43,7 @@ export function useKycInitiate() {
   return useMutation({
     mutationFn: (payload: KycInitiatePayload) =>
       fetchy.post<KycInitiateResponse, KycInitiatePayload>("/user/kyc/initiate", payload),
-    // Nothing from the form, only that it was sent.
-    onSuccess: () => track("kyc_submitted"),
+    // Verification started, not finished (that happens on CeyPass). Nothing about the member.
+    onSuccess: () => track("kyc_started"),
   });
 }

@@ -86,7 +86,7 @@ export default function RootLayout({
         <meta httpEquiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
         <meta httpEquiv="Pragma" content="no-cache" />
         <meta httpEquiv="Expires" content="0" />
-        {/* Analytics (GA, PostHog, Meta Pixel) loads only after consent: components/analytics. */}
+        {/* Analytics: GA and the Meta Pixel load only after consent, PostHog is cookieless until then (components/analytics). */}
       </head>
       <body className="bg-background text-foreground min-h-dvh font-sans leading-normal antialiased">
         <PwaSetup />

@@ -3,12 +3,13 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * The member's analytics choice (same as CeyFi-Web-FE's): nothing loads
- * before they accept. Kept in localStorage, per device.
+ * The member's analytics choice. GA, the Meta Pixel and PostHog's anonymous id
+ * start only after they accept; until then, and after a decline, PostHog counts
+ * without cookies or storage (see ./posthog). Kept in localStorage, per device.
  *
  *   null       = not decided yet (the banner shows)
- *   "accepted" = PostHog, and the Meta Pixel outside Telegram, may load
- *   "declined" = refused or withdrawn: nothing is sent
+ *   "accepted" = GA, PostHog with an anonymous id, and the Meta Pixel outside Telegram
+ *   "declined" = refused or withdrawn: no GA or Pixel, PostHog cookieless only
  */
 
 export const CONSENT_KEY = "bitcoin-deepa-analytics-consent";

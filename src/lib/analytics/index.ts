@@ -19,7 +19,7 @@ export type AnalyticsEvent =
   | "buy_checkout_started"
   | "send_completed"
   | "sale_confirmed"
-  | "kyc_submitted"
+  | "kyc_started"
   // The group's key events for Bitcoin Deepa (GA: mark them as key events)
   | "sign_up"
   | "subscription_started"
@@ -29,7 +29,7 @@ export type AnalyticsEvent =
 const META: Partial<Record<AnalyticsEvent, { name: string; custom?: boolean }>> = {
   plan_checkout_started: { name: "InitiateCheckout" },
   buy_checkout_started: { name: "InitiateCheckout" },
-  kyc_submitted: { name: "kyc_submitted", custom: true },
+  kyc_started: { name: "kyc_started", custom: true },
   sign_up: { name: "CompleteRegistration" },
   subscription_started: { name: "Subscribe" },
   buy_order_completed: { name: "buy_order_completed", custom: true },

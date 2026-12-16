@@ -49,7 +49,7 @@ export function AnalyticsConsentBanner() {
   }
 
   function decline() {
-    // Nothing is loaded, so the decline itself isn't recorded: on purpose.
+    // The decline itself isn't recorded, on purpose. GA and the Pixel stay off; PostHog keeps counting without cookies.
     haptic.impact("light");
     setConsent("declined");
   }

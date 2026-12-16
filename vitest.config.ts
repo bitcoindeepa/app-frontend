@@ -15,7 +15,10 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: ["src/test/setup.ts"],
     // The backend the tests talk to (see src/test/server.ts)
-    env: { NEXT_PUBLIC_API_BASE_URL: "https://api.test", NEXT_PUBLIC_SUPPORT_EMAIL: "help@example.test" },
+    env: {
+      NEXT_PUBLIC_API_BASE_URL: "https://api.test",
+      NEXT_PUBLIC_SUPPORT_EMAIL: "help@example.test",
+    },
     restoreMocks: true,
     unstubEnvs: true,
     unstubGlobals: true,

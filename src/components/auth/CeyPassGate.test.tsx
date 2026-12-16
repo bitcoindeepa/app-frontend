@@ -490,7 +490,7 @@ describe("CeyPassGate", () => {
       expect(await screen.findByRole("heading", { name: "Your account is on hold" })).toBeTruthy();
       expect(
         screen.getByText(
-          "Your CeyPass account is on hold. Email us at support@bitcoindeepa.com and we'll help."
+          "Your CeyPass account is on hold. Email us at help@example.test and we'll help."
         )
       ).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Connect CeyPass" })).toBeNull();
@@ -510,7 +510,7 @@ describe("CeyPassGate", () => {
       );
       const { user } = open();
       await user.click(await screen.findByRole("button", { name: "Email support" }));
-      expect(window.location.assign).toHaveBeenCalledWith("mailto:support@bitcoindeepa.com");
+      expect(window.location.assign).toHaveBeenCalledWith("mailto:help@example.test");
     });
 
     it("from the login: no Connect, their account and support still there", async () => {

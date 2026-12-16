@@ -210,7 +210,7 @@ function GateScreen({
       Open the bot chat
     </Button>
   );
-  const emailSupport = (
+  const emailSupport = SUPPORT_EMAIL && (
     <Button
       variant="secondary"
       onClick={() => {
@@ -265,9 +265,10 @@ function GateScreen({
     art = <BigEmoji src="/emoji/animated/exclamation-mark.webp" />;
     title = "Your account is on hold";
     // Support runs in the bot chat; on the web they may not use Telegram: email
-    message = inMiniApp
-      ? "Your CeyPass account is on hold. Contact support in the bot chat."
-      : `Your CeyPass account is on hold. Email us at ${SUPPORT_EMAIL} and we'll help.`;
+    message =
+      inMiniApp || !SUPPORT_EMAIL
+        ? "Your CeyPass account is on hold. Contact support in the bot chat."
+        : `Your CeyPass account is on hold. Email us at ${SUPPORT_EMAIL} and we'll help.`;
   } else if (reason === "unavailable") {
     art = <BigEmoji src="/emoji/animated/microscope.webp" />;
     title = "CeyPass is unavailable";
@@ -412,7 +413,7 @@ function GateScreen({
           {!inMiniApp ? (
             // The web: they may have no Telegram; signing out is the way off this screen
             <>
-              {reason === "on_hold" && emailSupport}
+              {reason === "on_hold" && (emailSupport || supportChat)}
               {logOut.isError && (
                 <p role="alert" className="text-loss text-center text-[13px] font-semibold">
                   Couldn&apos;t log out. Try again.

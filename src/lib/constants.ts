@@ -2,6 +2,8 @@ export const TELEGRAM_BOT_USERNAME =
   process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "BitcoinDeepaBot";
 
 export const TELEGRAM_BOT_URL = `https://t.me/${TELEGRAM_BOT_USERNAME}`;
+/** Support for members who may not use Telegram (the web) */
+export const SUPPORT_EMAIL = "support@bitcoindeepa.com";
 
 /**
  * Short name of the bot's Mini App (BotFather > Bot Settings > Configure Mini

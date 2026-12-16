@@ -23,7 +23,7 @@ import {
   type CeyPassGateReason,
   type CeyPassLoginResult,
 } from "@/lib/ceypass-gate";
-import { TELEGRAM_BOT_URL } from "@/lib/constants";
+import { SUPPORT_EMAIL, TELEGRAM_BOT_URL } from "@/lib/constants";
 import { queryKeys } from "@/lib/query-keys";
 import { FetchyError } from "@/lib/fetchy";
 import { haptic, usePlatform } from "@/platform";
@@ -210,6 +210,17 @@ function GateScreen({
       Open the bot chat
     </Button>
   );
+  const emailSupport = (
+    <Button
+      variant="secondary"
+      onClick={() => {
+        haptic.impact("light");
+        window.location.assign(`mailto:${SUPPORT_EMAIL}`);
+      }}
+    >
+      Email support
+    </Button>
+  );
   const supportChat = (
     <Button
       variant="secondary"
@@ -253,8 +264,10 @@ function GateScreen({
   if (reason === "on_hold") {
     art = <BigEmoji src="/emoji/animated/exclamation-mark.webp" />;
     title = "Your account is on hold";
-    // Support runs in the bot chat (the app has no other channel)
-    message = "Your CeyPass account is on hold. Contact support in the bot chat.";
+    // Support runs in the bot chat; on the web they may not use Telegram: email
+    message = inMiniApp
+      ? "Your CeyPass account is on hold. Contact support in the bot chat."
+      : `Your CeyPass account is on hold. Email us at ${SUPPORT_EMAIL} and we'll help.`;
   } else if (reason === "unavailable") {
     art = <BigEmoji src="/emoji/animated/microscope.webp" />;
     title = "CeyPass is unavailable";
@@ -396,9 +409,10 @@ function GateScreen({
               )}
             </>
           )}
-          {!inMiniApp && reason !== "on_hold" ? (
+          {!inMiniApp ? (
             // The web: they may have no Telegram; signing out is the way off this screen
             <>
+              {reason === "on_hold" && emailSupport}
               {logOut.isError && (
                 <p role="alert" className="text-loss text-center text-[13px] font-semibold">
                   Couldn&apos;t log out. Try again.
@@ -417,7 +431,7 @@ function GateScreen({
               </Button>
             </>
           ) : reason === "on_hold" ? (
-            // On hold: the bot chat is only where support is, not a way to keep using it
+            // The Mini App on hold: the bot chat is only where support is, not a way to keep using it
             supportChat
           ) : (
             <>

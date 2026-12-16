@@ -485,6 +485,34 @@ describe("CeyPassGate", () => {
       expect(screen.queryByText("The wallet")).toBeNull();
     };
 
+    /** The web: they may not use Telegram, so support is by email, and they can log out */
+    const expectOnHoldOnWeb = async () => {
+      expect(await screen.findByRole("heading", { name: "Your account is on hold" })).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Your CeyPass account is on hold. Email us at support@bitcoindeepa.com and we'll help."
+        )
+      ).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Connect CeyPass" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Contact support" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Email support" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Log out" })).toBeTruthy();
+      expect(screen.queryByText("The wallet")).toBeNull();
+    };
+
+    it("on the web, Email support opens their mail app", async () => {
+      setPlatform(webPlatform());
+      await signInWeb();
+      backend(
+        "GET",
+        "/user/me",
+        userMe({ ceypass_link_id: "lnk_abcdefgh12", ceypass_state: "on_hold" })
+      );
+      const { user } = open();
+      await user.click(await screen.findByRole("button", { name: "Email support" }));
+      expect(window.location.assign).toHaveBeenCalledWith("mailto:support@bitcoindeepa.com");
+    });
+
     it("from the login: no Connect, their account and support still there", async () => {
       await signInMiniApp();
       act(() => setCeyPassLogin({ status: "on_hold" }));
@@ -520,7 +548,7 @@ describe("CeyPassGate", () => {
       await act(async () => {
         await fetchy.post("/sell/quote", { sats: 1 }).catch(() => {});
       });
-      await expectOnHold();
+      await expectOnHoldOnWeb();
     });
 
     it("Contact support opens the bot chat", async () => {
@@ -613,7 +641,7 @@ describe("CeyPassGate", () => {
         userMe({ ceypass_link_id: "lnk_abcdefgh12", ceypass_state: "on_hold" })
       );
       open();
-      await expectOnHold();
+      await expectOnHoldOnWeb();
     });
   });
 

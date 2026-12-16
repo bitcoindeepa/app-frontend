@@ -213,6 +213,29 @@ describe("SettingsContent", () => {
       expect(here).toHaveLength(0);
     });
 
+    it("asks before “Log out of all devices”, and Cancel keeps every session", async () => {
+      const platform = setPlatform(webPlatform());
+      vi.mocked(platform.confirm).mockResolvedValueOnce(false);
+      const everywhere = backend("POST", "/auth/logout-all");
+      const { user } = await open();
+
+      await user.click(screen.getByRole("button", { name: /Log out of all devices/ }));
+
+      await waitFor(() =>
+        expect(platform.confirm).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: "Log out of all devices?",
+            message:
+              "This logs you out on every phone and browser, this one too. You'll need to log in again.",
+            confirmText: "Log out everywhere",
+            destructive: true,
+          })
+        )
+      );
+      expect(everywhere).toHaveLength(0);
+      expect(getSessionSnapshot().status).toBe("authenticated");
+    });
+
     it("says the member is still logged in when the backend doesn't confirm", async () => {
       backend("POST", "/auth/logout-all", failWith(500, "Something went wrong"));
       const { user } = await open();
@@ -229,7 +252,7 @@ describe("SettingsContent", () => {
 
     it("in the Mini App, offers only “Log out of all devices”, and no install", async () => {
       signOut();
-      setPlatform(telegramPlatform());
+      const platform = setPlatform(telegramPlatform());
       await signInMiniApp();
       install.kind = "prompt";
       const everywhere = backend("POST", "/auth/logout-all");
@@ -242,6 +265,11 @@ describe("SettingsContent", () => {
 
       expect(screen.getByText("Ends every session on other phones and browsers")).toBeTruthy();
       await user.click(screen.getByRole("button", { name: /Log out of all devices/ }));
+      expect(platform.confirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: "This logs you out on every other phone and browser. You stay logged in here.",
+        })
+      );
       await waitFor(() => expect(everywhere).toHaveLength(1));
       expect(everywhere[0].headers.get("Authorization")).toBe("Bearer session-token");
     });

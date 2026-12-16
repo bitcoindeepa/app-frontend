@@ -10,6 +10,7 @@ import { GatedAccount } from "@/components/auth/GatedAccount";
 import { useToast } from "@/components/ui/toast";
 import { useConnectCeyPass, useCeyPassRequired } from "@/hooks/query/useCeyPass";
 import { useUserMe } from "@/hooks/query/useUserMe";
+import { useSession } from "@/hooks/useSession";
 import { signInWithTelegram } from "@/hooks/useRegisterUser";
 import { ceyPassConnectMessage, RECONNECT_SAME_ACCOUNT_MESSAGE } from "@/lib/auth";
 import {
@@ -45,8 +46,10 @@ export const ON_HOLD_RECHECK_MS = 30_000;
  * but whose link died (`ceypass_state` needs_reconnect) is asked to connect
  * again. A member whose CeyPass account is on hold (the login's `on_hold`,
  * a 403 account_on_hold, or `GET /user/me` `ceypass_state`) gets "Your
- * account is on hold", with no Connect: in the Mini App and on the web. The
- * web app is otherwise untouched.
+ * account is on hold", with no Connect: in the Mini App and on the web. On
+ * the web the screen also shows when their link died (needs_reconnect: they
+ * revoked us on CeyPass), with Connect again and Log out instead of the bot
+ * chat; the web app is otherwise untouched.
  */
 export function CeyPassGate({ children }: { children: React.ReactNode }) {
   const platform = usePlatform();
@@ -72,9 +75,10 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
   const handled = useRef(false);
   const initDataRaw = platform.launch?.initDataRaw;
 
-  // Back from CeyPass: once per page load, then off the address
+  // Back from CeyPass: once per page load, then off the address (on the web
+  // there's no initData: the profile is read again and lets them in)
   useEffect(() => {
-    if (!inMiniApp || handled.current) return;
+    if (handled.current) return;
     handled.current = true;
     const url = new URL(window.location.href);
     if (url.pathname !== RETURN_PATH) return;
@@ -106,7 +110,9 @@ export function CeyPassGate({ children }: { children: React.ReactNode }) {
       ? "on_hold"
       : inMiniApp
         ? fromState
-        : null;
+        : me?.ceypass_state === "needs_reconnect"
+          ? "connect_required"
+          : null;
   const onHold = reason === "on_hold";
 
   // On hold: ask for the profile again now, every 30 s and on focus, so a
@@ -165,9 +171,12 @@ function GateScreen({
   onConnectError: (message: string | null) => void;
 }) {
   const platform = usePlatform();
+  const inMiniApp = platform.kind === "telegram";
   const initDataRaw = platform.launch?.initDataRaw;
   const queryClient = useQueryClient();
   const connect = useConnectCeyPass();
+  const { logout } = useSession();
+  const logOut = useMutation({ mutationFn: () => logout(false) });
   // "I've finished": checking, then "not yet" when nothing changed
   const [finishCheck, setFinishCheck] = useState<"idle" | "checking" | "not_yet">("idle");
   // "Try again": the launch check once more (the login answers CeyPass's state again)
@@ -387,7 +396,27 @@ function GateScreen({
               )}
             </>
           )}
-          {reason === "on_hold" ? (
+          {!inMiniApp && reason !== "on_hold" ? (
+            // The web: they may have no Telegram; signing out is the way off this screen
+            <>
+              {logOut.isError && (
+                <p role="alert" className="text-loss text-center text-[13px] font-semibold">
+                  Couldn&apos;t log out. Try again.
+                </p>
+              )}
+              <Button
+                variant="secondary"
+                loading={logOut.isPending}
+                disabled={logOut.isPending}
+                onClick={() => {
+                  haptic.impact("light");
+                  logOut.mutate();
+                }}
+              >
+                Log out
+              </Button>
+            </>
+          ) : reason === "on_hold" ? (
             // On hold: the bot chat is only where support is, not a way to keep using it
             supportChat
           ) : (

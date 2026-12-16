@@ -323,6 +323,8 @@ describe("CeyPassGate", () => {
     await waitFor(() => expect(logins).toHaveLength(1));
     expect(logins[0].body).toMatchObject({ initData: INIT_DATA });
     expect(screen.getByRole("heading", { name: "Connect CeyPass to continue" })).toBeTruthy();
+    // ...and says so, instead of nothing happening
+    expect((await screen.findByRole("status")).textContent).toContain("Not connected yet");
 
     // Back in Telegram once it's connected: signed in again, and let in
     backend("POST", "/auth/telegram/miniapp", () =>

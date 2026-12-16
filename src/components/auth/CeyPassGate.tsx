@@ -168,6 +168,8 @@ function GateScreen({
   const initDataRaw = platform.launch?.initDataRaw;
   const queryClient = useQueryClient();
   const connect = useConnectCeyPass();
+  // "I've finished": checking, then "not yet" when nothing changed
+  const [finishCheck, setFinishCheck] = useState<"idle" | "checking" | "not_yet">("idle");
   // "Try again": the launch check once more (the login answers CeyPass's state again)
   const retry = useMutation({
     mutationFn: async () => {
@@ -219,6 +221,7 @@ function GateScreen({
       onClick={() => {
         haptic.impact("medium");
         onConnectError(null);
+        setFinishCheck("idle");
         connect.mutate(
           { returnTo: GATE_RETURN_TO, switchAccount },
           {
@@ -358,13 +361,30 @@ function GateScreen({
               <Button
                 variant="text"
                 size="text"
+                loading={finishCheck === "checking"}
+                disabled={finishCheck === "checking"}
                 onClick={() => {
                   haptic.impact("light");
-                  void connect.checkNow();
+                  setFinishCheck("checking");
+                  void connect
+                    .checkNow()
+                    .catch(() => false)
+                    .then((connected) => {
+                      if (!connected) haptic.notify("warning");
+                      setFinishCheck(connected ? "idle" : "not_yet");
+                    });
                 }}
               >
                 I&apos;ve finished
               </Button>
+              {finishCheck === "not_yet" && (
+                <p
+                  role="status"
+                  className="text-ink3 text-center text-[13px] leading-4 font-semibold"
+                >
+                  Not connected yet. Finish in your browser, or tap Connect CeyPass to start again.
+                </p>
+              )}
             </>
           )}
           {reason === "on_hold" ? (

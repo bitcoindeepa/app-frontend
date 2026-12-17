@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect } from "react";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useSession } from "@/hooks/useSession";
 import fetchy, { FetchyError } from "@/lib/fetchy";
+import { planSeen } from "@/lib/analytics/confirmed";
 import { queryKeys } from "@/lib/query-keys";
 import { useWalletPick, withWallet } from "@/lib/wallet-pick";
 import type { Subscription } from "@/lib/types";
@@ -61,5 +63,12 @@ export const subscriptionCurrentOptions = () =>
 export function useSubscriptionCurrent() {
   useWalletPick();
   const isAuthed = useSession().status === "authenticated";
-  return useQuery({ ...subscriptionCurrentOptions(), enabled: isAuthed });
+  const query = useQuery({ ...subscriptionCurrentOptions(), enabled: isAuthed });
+
+  // subscription_started, once a plan paid for in this tab is running: on the
+  // payment page, or in the app if they left it before PayHere confirmed
+  const plan = query.data;
+  useEffect(() => planSeen(plan), [plan]);
+
+  return query;
 }

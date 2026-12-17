@@ -1,4 +1,5 @@
 import { getConsent } from "./consent";
+import { deleteTrackingCookies } from "./cookies";
 import { gaEvent, gaOn, gaPageView, startGa, stopGa } from "./ga";
 import { pixelEvent, pixelOn, pixelPageView, startPixel, stopPixel } from "./meta";
 import { capturePosthog, posthogOn, startPosthog, stopPosthog } from "./posthog";
@@ -100,13 +101,17 @@ export function startAnalytics({ inTelegram }: { inTelegram: boolean }): void {
 /**
  * No choice yet, declined, or withdrawn: GA and the Pixel send nothing;
  * PostHog keeps counting without cookies or storage (as on the website).
+ * Withdrawn (they were running): GA's and the Pixel's cookies go too. Not on
+ * every declined visit, which would undo a choice made on the website.
  */
 export function stopAnalytics(): void {
+  const withdrawn = running && getConsent() === "declined";
   running = false;
   if (getConsent() === "declined") takeHeld();
   stopPosthog();
   stopGa();
   stopPixel();
+  if (withdrawn) deleteTrackingCookies();
 }
 
 /** A screen was shown. PostHog records its own; GA and the Pixel are told here. */

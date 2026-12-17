@@ -27,6 +27,9 @@ vi.mock("@simplewebauthn/browser", async (original) => ({
   startRegistration: vi.fn(),
 }));
 
+const trackOnce = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/analytics/index", () => ({ track: vi.fn(), trackOnce }));
+
 startBackend();
 
 const authenticate = vi.mocked(startAuthentication);
@@ -285,6 +288,36 @@ describe("useP2pTransfer", () => {
     renderHookWithClient(() => useP2pTransfer(""));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(requests).toHaveLength(0);
+  });
+});
+
+describe("send_completed", () => {
+  beforeEach(async () => {
+    platform.current = telegramPlatform();
+    sessionStorage.clear();
+    trackOnce.mockReset();
+    await signInMiniApp();
+  });
+
+  it("waits until a send that was still processing completes", async () => {
+    backend("POST", "/p2p/send", transfer({ status: "processing" }));
+    backend("GET", "/p2p/transfers/tr_1", transfer({ status: "completed" }));
+    const { result } = renderSend();
+    await act(() => result.current.mutateAsync(INPUT));
+    expect(trackOnce).not.toHaveBeenCalled();
+
+    renderHookWithClient(() => useP2pTransfer("tr_1"));
+    await waitFor(() =>
+      expect(trackOnce).toHaveBeenCalledWith("send_completed", "tr_1", { visit: true })
+    );
+    expect(trackOnce).toHaveBeenCalledTimes(1);
+  });
+
+  it("isn't sent for a send that failed", async () => {
+    backend("POST", "/p2p/send", transfer({ status: "failed" }));
+    const { result } = renderSend();
+    await act(() => result.current.mutateAsync(INPUT));
+    expect(trackOnce).not.toHaveBeenCalled();
   });
 });
 

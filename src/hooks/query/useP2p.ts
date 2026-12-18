@@ -10,6 +10,7 @@ import { useWalletPick, withWallet } from "@/lib/wallet-pick";
 import { p2pPollInterval, type P2pMe, type P2pRecipient, type P2pTransfer } from "@/lib/p2p";
 import { useDebounced } from "@/hooks/useDebounced";
 import { normalizeUsername, USERNAME_RE } from "@/lib/username";
+import { sendSubmitted, transferSeen } from "@/lib/analytics/confirmed";
 
 export interface P2pSendInput {
   to_telegram_id: number;
@@ -61,6 +62,12 @@ export function useP2pTransfer(id: string) {
     }
   }, [status, queryClient]);
 
+  // send_completed, for a send made in this tab
+  const transfer = query.data;
+  useEffect(() => {
+    if (transfer) transferSeen(transfer);
+  }, [transfer]);
+
   return query;
 }
 
@@ -102,6 +109,8 @@ export function useP2pSend() {
     },
     onSuccess: (transfer) => {
       queryClient.setQueryData(queryKeys.p2pTransfer(transfer.id), transfer);
+      // Accepted, maybe not completed yet (useP2pTransfer sees that). No amount or recipient.
+      sendSubmitted(transfer);
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.walletSummary });

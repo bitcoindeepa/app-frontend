@@ -7,6 +7,7 @@ import { sharedCall } from "@/lib/shared-call";
 import { loginWithMiniAppInitData, MiniAppLoginError, type MiniAppLoginResponse } from "@/lib/auth";
 import { useSession } from "@/hooks/useSession";
 import { setCeyPassLogin } from "@/lib/ceypass-gate";
+import { track } from "@/lib/analytics";
 
 /** Mutation key of the Mini App sign-in; useAuthGuard and useBotWalletInit read its result. */
 export const TELEGRAM_SIGN_IN_KEY = ["telegram-sign-in"] as const;
@@ -39,6 +40,8 @@ async function signInOnce(initDataRaw: string): Promise<TelegramSignInResult> {
     const { walletLinked, canMessage, ceypass, walletJoinError, isRegistered } =
       await loginWithMiniAppInitData(initDataRaw);
     setCeyPassLogin(ceypass);
+    // No member existed for this Telegram account: this login created one.
+    if (isRegistered === false) track("sign_up", { method: "telegram" });
     return {
       rejected: false,
       walletLinked,

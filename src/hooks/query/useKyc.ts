@@ -5,6 +5,7 @@ import { useSession } from "@/hooks/useSession";
 import fetchy from "@/lib/fetchy";
 import { queryKeys } from "@/lib/query-keys";
 import type { User } from "@/lib/types";
+import { track } from "@/lib/analytics";
 
 export interface KycStatusResponse {
   status: NonNullable<User["kycStatus"]>;
@@ -42,5 +43,7 @@ export function useKycInitiate() {
   return useMutation({
     mutationFn: (payload: KycInitiatePayload) =>
       fetchy.post<KycInitiateResponse, KycInitiatePayload>("/user/kyc/initiate", payload),
+    // Verification started, not finished (that happens on CeyPass). Nothing about the member.
+    onSuccess: () => track("kyc_started"),
   });
 }

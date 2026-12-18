@@ -12,6 +12,7 @@ import { useSession } from "@/hooks/useSession";
 import { usePasskeyApproval } from "@/hooks/query/usePasskey";
 import fetchy from "@/lib/fetchy";
 import { queryKeys } from "@/lib/query-keys";
+import { track } from "@/lib/analytics";
 
 export type SellStatus =
   | "QUOTED"
@@ -233,7 +234,11 @@ export function usePaySell(id: string) {
       const headers = await approve({ action: "sell_pay", order_id: id });
       return fetchy.post<SellOrder>(`/sell/orders/${id}/pay`, undefined, { headers });
     },
-    onSuccess: (order) => refresh(order),
+    onSuccess: (order) => {
+      // No amount or order id.
+      track("sale_confirmed");
+      refresh(order);
+    },
     onError: () => refresh(),
   });
 }

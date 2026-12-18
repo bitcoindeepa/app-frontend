@@ -12,6 +12,7 @@ import { useToast } from "@/components/ui/toast";
 import { TELEGRAM_BOT_URL } from "@/lib/constants";
 import { walletJoinErrorMessage } from "@/lib/auth";
 import { CeyPassGate } from "@/components/auth/CeyPassGate";
+import { Analytics } from "@/components/analytics/Analytics";
 import { useResetOnWalletPick } from "@/hooks/query/useWallets";
 import ThemeProvider from "./theme";
 
@@ -94,6 +95,9 @@ export default function Providers({ children }: { children: React.ReactNode }) {
             {/* Mini App: replaces the app while CeyPass is required and not connected */}
             <CeyPassGate>{children}</CeyPassGate>
             <ConfirmHost />
+            {/* Consent and page views for GA, PostHog and the Meta Pixel; the
+                banner itself is in the dashboard layout, under the passkey lock */}
+            <Analytics />
           </ToastProvider>
         </QueryClientProvider>
       </ThemeProvider>

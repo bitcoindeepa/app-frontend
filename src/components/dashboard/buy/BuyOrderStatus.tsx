@@ -12,6 +12,7 @@ import { isBuyOrderId, isUnpaidAndExpired, useBuyOrder, type BuyOrder } from "@/
 import { FetchyError } from "@/lib/fetchy";
 import { useSession } from "@/hooks/useSession";
 import { celebrate } from "@/lib/celebrate";
+import { trackOnce } from "@/lib/analytics";
 import { fmtActivityDateTime, fmtLkrExact, fmtSatsUnit } from "@/lib/formatters";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -154,10 +155,13 @@ export function BuyOrderStatus({
     if (!done || celebrated.current) return;
     celebrated.current = true;
     void celebrate();
+    // Paid and the sats delivered. Once per order on this device (reopening
+    // it from Activity isn't another buy); the id stays on the device.
+    trackOnce("buy_order_completed", orderId);
     void queryClient.invalidateQueries({ queryKey: queryKeys.walletSummary });
     void queryClient.invalidateQueries({ queryKey: ["transactions"] });
     void queryClient.invalidateQueries({ queryKey: ["bot-transactions"] });
-  }, [done, queryClient]);
+  }, [done, queryClient, orderId]);
 
   let state: { title: string; text: string; emoji?: string; spinner?: boolean };
   let retry = false;

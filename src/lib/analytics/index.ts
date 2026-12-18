@@ -136,6 +136,26 @@ export function track(event: AnalyticsEvent, props?: Props): void {
   else if (consent !== "declined" && HOLD.includes(event)) hold(event, props);
 }
 
+/** The backend's mark on the return from a CeyPass sign-in that created the member */
+const NEW_MEMBER_PARAM = "new_member";
+
+/**
+ * A CeyPass sign-in that created the member comes back with ?new_member=1
+ * (only then: the backend drops it from any other return). Counted as
+ * `sign_up` and taken off the address at once, so a reload or a copied link
+ * never counts it again, and the Pixel, which only fires on clean URLs,
+ * isn't held back. Not tied to this tab starting the sign-in: a new CeyPass
+ * account may confirm its email in another tab and finish there.
+ */
+export function takeNewMemberSignUp(): void {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has(NEW_MEMBER_PARAM)) return;
+  url.searchParams.delete(NEW_MEMBER_PARAM);
+  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  track("sign_up", { method: "ceypass" });
+}
+
 const SENT_KEY = "bitcoin-deepa-analytics-sent";
 
 /**

@@ -3,7 +3,13 @@
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { usePlatform } from "@/platform";
-import { analyticsPageView, startAnalytics, stopAnalytics, useConsent } from "@/lib/analytics";
+import {
+  analyticsPageView,
+  startAnalytics,
+  stopAnalytics,
+  takeNewMemberSignUp,
+  useConsent,
+} from "@/lib/analytics";
 
 /**
  * Runs analytics to match the member's choice: before one (sign-in screen
@@ -17,6 +23,12 @@ export function Analytics() {
   const consent = useConsent();
   const kind = usePlatform().kind;
   const pathname = usePathname();
+
+  // First: a web sign-up's ?new_member=1 must be off the address before the
+  // page view below, or the Pixel skips this page (it only fires on clean URLs).
+  useEffect(() => {
+    takeNewMemberSignUp();
+  }, []);
 
   useEffect(() => {
     // Wait for platform detection: the Pixel never loads inside Telegram.

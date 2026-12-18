@@ -103,4 +103,32 @@ describe("key events", () => {
       "ord_"
     );
   });
+
+  it("counts a web sign-up from the CeyPass return once, and cleans the address", async () => {
+    window.history.replaceState(null, "", "/dashboard?tab=wallet&new_member=1#top");
+    const a = await load();
+    a.takeNewMemberSignUp();
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe(
+      "/dashboard?tab=wallet#top"
+    );
+    expect(posthog).toHaveBeenCalledWith("sign_up", { method: "ceypass" });
+
+    // Held until the member chooses, like the Mini App's sign-up
+    consent = "accepted";
+    a.startAnalytics({ inTelegram: false });
+    expect(ga).toHaveBeenCalledWith("sign_up", { method: "ceypass" });
+    expect(pixel).toHaveBeenCalledWith("CompleteRegistration", undefined);
+
+    // The address is clean now: a second read (a re-render, a reload) counts nothing
+    a.takeNewMemberSignUp();
+    expect(posthog).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts nothing without the marker, and leaves the address alone", async () => {
+    window.history.replaceState(null, "", "/dashboard?new_members=1");
+    const a = await load();
+    a.takeNewMemberSignUp();
+    expect(window.location.search).toBe("?new_members=1");
+    expect(posthog).not.toHaveBeenCalled();
+  });
 });

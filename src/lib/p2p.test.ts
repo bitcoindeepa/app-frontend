@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   isReloginError,
+  looksLikeInvoice,
+  normalizeInvoice,
   normalizeRecipient,
   p2pPollInterval,
   recipientLabel,
@@ -57,5 +59,19 @@ describe("helpers", () => {
 
   it("trims the recipient as typed", () => {
     expect(normalizeRecipient("  @Bob ")).toBe("@Bob");
+  });
+});
+
+describe("invoices", () => {
+  it("reads a pasted invoice the way the bot does", () => {
+    expect(normalizeInvoice(" Lightning:LNBC10U1P\nABC def ")).toBe("lnbc10u1pabcdef");
+  });
+
+  it("knows a bolt11 invoice from other text", () => {
+    expect(looksLikeInvoice("lnbc210u1p" + "q".repeat(30))).toBe(true);
+    expect(looksLikeInvoice("lntb1u1p" + "q".repeat(30))).toBe(true);
+    expect(looksLikeInvoice("bc1q" + "q".repeat(30))).toBe(false);
+    expect(looksLikeInvoice("lnbc1")).toBe(false);
+    expect(looksLikeInvoice("")).toBe(false);
   });
 });

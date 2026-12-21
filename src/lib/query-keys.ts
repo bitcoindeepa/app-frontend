@@ -25,4 +25,5 @@ export const queryKeys = {
   p2pRecipient: (username: string) => ["p2p", "recipient", username] as const,
   usernameAvailability: (username: string) => ["user", "username", username] as const,
   p2pTransfer: (id: string) => ["p2p", "transfers", id] as const,
+  p2pInvoice: (invoice: string) => ["p2p", "invoice", invoice] as const,
 } as const;

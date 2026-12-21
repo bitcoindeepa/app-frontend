@@ -43,7 +43,8 @@ export interface P2pMe {
 /** Optional fields are left out by the bot when empty. */
 export interface P2pTransfer {
   id: string;
-  kind: "internal";
+  /** internal: to another member; invoice: a Lightning invoice paid (no `to`) */
+  kind: "internal" | "invoice";
   status: P2pTransferStatus;
   amount: number;
   /**
@@ -57,8 +58,40 @@ export interface P2pTransfer {
   error?: string;
   /** Until when it can be confirmed in the bot chat */
   confirm_by?: string;
+  /** Invoice payments: what the invoice says it is for */
+  description?: string;
+  /** Invoice payments: the routing fee paid, in sats, once paid */
+  fee?: number;
+  /** Invoice payments: proof of payment, once paid */
+  preimage?: string;
+  payment_hash?: string;
   created_at: string;
 }
+
+/** What a Lightning invoice asks for (POST /p2p/invoice/decode) */
+export interface DecodedInvoice {
+  amount: number;
+  description?: string;
+  payment_hash: string;
+  expires_at: string;
+  /** Above the per-payment limit: it can't be paid from the app */
+  over_limit: boolean;
+}
+
+/**
+ * A pasted or scanned invoice as the bot reads it: no spaces or line breaks,
+ * no "lightning:" prefix, lower case
+ */
+export function normalizeInvoice(input: string): string {
+  return input
+    .replace(/\s+/g, "")
+    .replace(/^lightning:/i, "")
+    .toLowerCase();
+}
+
+/** Looks like a bolt11 invoice (mainnet, testnet, signet or regtest); the bot checks the rest */
+export const looksLikeInvoice = (invoice: string) =>
+  /^ln(bc|tb|tbs|bcrt)[0-9a-z]{20,}$/.test(invoice);
 
 export const FINAL_P2P_STATUSES: P2pTransferStatus[] = [
   "completed",

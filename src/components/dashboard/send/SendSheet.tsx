@@ -31,21 +31,11 @@ import { MovableHint } from "@/components/dashboard/trade/MovableBalance";
 import { isReloginError, recipientLabel, type P2pRecipient } from "@/lib/p2p";
 import { sendAmountSchema, sendMemoSchema } from "@/lib/validations";
 import { normalizeUsername, USERNAME_RULE } from "@/lib/username";
+import { newPaymentKey } from "@/lib/payment-key";
 import { haptic } from "@/platform";
 
 /** Who and how much on one screen (like Buy/Sell) → review. */
 type Step = "form" | "review";
-
-// randomUUID only exists in secure contexts (https, localhost): a LAN dev URL
-// is plain http, so fall back to a v4 UUID from getRandomValues there.
-const newPaymentKey = (): string => {
-  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6]! & 0x0f) | 0x40;
-  b[8] = (b[8]! & 0x3f) | 0x80;
-  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-};
 
 /**
  * Send sats to another Bitcoin Deepa user (P2P): who and how much (typed, in
@@ -84,7 +74,7 @@ export default function SendSheet({
   const [renewOpen, setRenewOpen] = useState(false);
   const lookup = useRecipient(to);
   const { data: myProfile } = useUserMe();
-  const { openSettings } = useSheets();
+  const { openSettings, openPayInvoice } = useSheets();
   const { data: transfer } = useP2pTransfer(transferId ?? "");
 
   // One key per payment, reused on every retry of it: the bot never sends twice
@@ -378,6 +368,18 @@ export default function SendSheet({
             </PriceFooter>
           )}
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            haptic.select();
+            close();
+            // Let this sheet slide away before the invoice sheet comes up
+            window.setTimeout(openPayInvoice, 260);
+          }}
+          className="press text-link self-start border-0 bg-transparent p-0 text-left text-[13px] font-semibold"
+        >
+          Pay a Lightning invoice instead ›
+        </button>
         {myProfile && !myProfile.username && (
           <button
             type="button"

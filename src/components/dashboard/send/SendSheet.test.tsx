@@ -14,7 +14,7 @@ import type { BotTransaction } from "@/lib/types";
 import SendSheet from "@/components/dashboard/send/SendSheet";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
-const sheets = vi.hoisted(() => ({ openSettings: vi.fn() }));
+const sheets = vi.hoisted(() => ({ openSettings: vi.fn(), openPayInvoice: vi.fn() }));
 vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/components/dashboard/sheets", () => ({ useSheets: () => sheets }));
@@ -528,6 +528,20 @@ describe("SendSheet", () => {
 
       expect(await screen.findByRole("dialog", { name: "Reopen to send" })).toBeTruthy();
     });
+  });
+
+  it("offers paying a Lightning invoice instead", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      wallet();
+      const { user, onOpenChange } = await open();
+      await user.click(screen.getByRole("button", { name: /Pay a Lightning invoice instead/ }));
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      vi.advanceTimersByTime(300);
+      expect(sheets.openPayInvoice).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   describe("a member without a @username of their own", () => {

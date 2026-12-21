@@ -68,7 +68,7 @@ through PayHere in LKR. Everything else (accounts, plans, wallet, KYC) lives in
 - <img width="20" height="20" alt=""
   src="https://raw.githubusercontent.com/bitcoindeepa/app-frontend/main/.github/assets/readme/icon-send.svg">
   **Send** (`/dashboard/send`):
-  send sats to another Bitcoin Deepa user by @username or Telegram ID.
+  send sats to another Bitcoin Deepa user by @username or Telegram ID, or pay a Lightning invoice.
 - <img width="20" height="20" alt=""
   src="https://raw.githubusercontent.com/bitcoindeepa/app-frontend/main/.github/assets/readme/icon-activity.svg">
   **Activity**

@@ -18,6 +18,7 @@ const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 const sheets = vi.hoisted(() => ({
   openTrade: vi.fn(),
   openSend: vi.fn(),
+  openPayInvoice: vi.fn(),
   openAddBank: vi.fn(),
   openCalculator: vi.fn(),
   openSettings: vi.fn(),
@@ -242,7 +243,7 @@ describe("the wallet", () => {
   });
 
   describe("quick actions", () => {
-    it("open the buy, sell and send sheets", async () => {
+    it("open the buy, sell, send and pay invoice sheets", async () => {
       member();
       const { user } = await open();
       const actions = within(screen.getByRole("group", { name: "Quick actions" }));
@@ -250,9 +251,11 @@ describe("the wallet", () => {
       await user.click(actions.getByRole("button", { name: "Buy" }));
       await user.click(actions.getByRole("button", { name: "Sell" }));
       await user.click(actions.getByRole("button", { name: "Send" }));
+      await user.click(actions.getByRole("button", { name: "Pay a Lightning invoice" }));
 
       expect(sheets.openTrade.mock.calls).toEqual([["buy"], ["sell"]]);
       expect(sheets.openSend).toHaveBeenCalledTimes(1);
+      expect(sheets.openPayInvoice).toHaveBeenCalledTimes(1);
     });
 
     it("show Request as coming soon", async () => {

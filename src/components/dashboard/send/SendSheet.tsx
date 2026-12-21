@@ -74,7 +74,7 @@ export default function SendSheet({
   const [renewOpen, setRenewOpen] = useState(false);
   const lookup = useRecipient(to);
   const { data: myProfile } = useUserMe();
-  const { openSettings, openPayInvoice } = useSheets();
+  const { openSettings } = useSheets();
   const { data: transfer } = useP2pTransfer(transferId ?? "");
 
   // One key per payment, reused on every retry of it: the bot never sends twice
@@ -368,18 +368,6 @@ export default function SendSheet({
             </PriceFooter>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            haptic.select();
-            close();
-            // Let this sheet slide away before the invoice sheet comes up
-            window.setTimeout(openPayInvoice, 260);
-          }}
-          className="press text-link self-start border-0 bg-transparent p-0 text-left text-[13px] font-semibold"
-        >
-          Pay a Lightning invoice instead ›
-        </button>
         {myProfile && !myProfile.username && (
           <button
             type="button"

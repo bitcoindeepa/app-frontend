@@ -58,6 +58,7 @@ const WALLET_QUERY_ROOTS: readonly (readonly string[])[] = [
   ["buy", "orders"],
   queryKeys.p2pMe,
   ["p2p", "transfers"],
+  ["p2p", "invoice"],
 ];
 
 export const isWalletQuery = (key: QueryKey): boolean =>

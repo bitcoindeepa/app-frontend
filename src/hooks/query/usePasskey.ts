@@ -114,6 +114,7 @@ export const useRemovePasskey = () =>
 /** What a passkey approval is for (the backend binds it to exactly this) */
 export type ApprovalAction =
   | { action: "p2p_send"; to_telegram_id: number; amount: number; idempotency_key: string }
+  | { action: "p2p_invoice"; invoice: string; idempotency_key: string }
   | { action: "sell_pay"; order_id: string };
 
 /**

@@ -7,7 +7,14 @@ import { usePasskeyApproval } from "@/hooks/query/usePasskey";
 import fetchy, { FetchyError } from "@/lib/fetchy";
 import { queryKeys } from "@/lib/query-keys";
 import { useWalletPick, withWallet } from "@/lib/wallet-pick";
-import { p2pPollInterval, type P2pMe, type P2pRecipient, type P2pTransfer } from "@/lib/p2p";
+import {
+  looksLikeInvoice,
+  p2pPollInterval,
+  type DecodedInvoice,
+  type P2pMe,
+  type P2pRecipient,
+  type P2pTransfer,
+} from "@/lib/p2p";
 import { useDebounced } from "@/hooks/useDebounced";
 import { normalizeUsername, USERNAME_RE } from "@/lib/username";
 import { sendSubmitted, transferSeen } from "@/lib/analytics/confirmed";
@@ -17,6 +24,14 @@ export interface P2pSendInput {
   amount: number;
   memo?: string;
   /** One per payment, reused on every retry of it (the bot won't send twice) */
+  idempotency_key: string;
+}
+
+export interface P2pInvoicePayInput {
+  /** As normalizeInvoice leaves it */
+  invoice: string;
+  memo?: string;
+  /** One per payment, reused on every retry of it (the bot never pays an invoice twice) */
   idempotency_key: string;
 }
 
@@ -88,6 +103,62 @@ export function useRecipient(input: string) {
   });
   const settled = username === normalizeUsername(input);
   return { username, valid, settled, ...query };
+}
+
+/**
+ * What a pasted invoice asks for (amount, description, expiry), read once it
+ * looks like an invoice. Nothing is paid. Errors are the bot's
+ * user-facing messages (invalid, expired, no amount).
+ */
+export function useDecodedInvoice(invoice: string) {
+  const isAuthed = useSession().status === "authenticated";
+  // Typed by hand, it is read once it stops changing, not on every key
+  const settled = useDebounced(invoice);
+  const valid = looksLikeInvoice(invoice);
+  const current = settled === invoice;
+  const query = useQuery({
+    queryKey: withWallet(queryKeys.p2pInvoice(settled)),
+    queryFn: () => fetchy.post<DecodedInvoice>("/p2p/invoice/decode", { invoice: settled }),
+    enabled: isAuthed && looksLikeInvoice(settled),
+    staleTime: 60_000,
+    retry: retryUnless4xx,
+  });
+  // Only an answer for exactly what is in the box counts
+  return {
+    valid,
+    ...query,
+    data: current ? query.data : undefined,
+    error: current ? query.error : null,
+    isFetching: valid && (!current || query.isFetching),
+  };
+}
+
+/**
+ * Pay a Lightning invoice from this tab's wallet (fetchy's X-Wallet-Id). On
+ * the web each payment is approved with a passkey first, for that invoice.
+ * The bot waits up to 15 s: a 202 in_flight is polled with useP2pTransfer.
+ */
+export function usePayInvoice() {
+  const queryClient = useQueryClient();
+  const approve = usePasskeyApproval();
+  return useMutation({
+    mutationFn: async (input: P2pInvoicePayInput) => {
+      const headers = await approve({
+        action: "p2p_invoice",
+        invoice: input.invoice,
+        idempotency_key: input.idempotency_key,
+      });
+      return fetchy.post<P2pTransfer>("/p2p/invoice/pay", input, { headers });
+    },
+    onSuccess: (transfer) => {
+      queryClient.setQueryData(queryKeys.p2pTransfer(transfer.id), transfer);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.walletSummary });
+      void queryClient.invalidateQueries({ queryKey: ["bot-transactions"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.p2pMe });
+    },
+  });
 }
 
 /**

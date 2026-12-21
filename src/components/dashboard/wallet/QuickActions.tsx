@@ -13,15 +13,16 @@ const ICONS = {
       <path d="M8.6 12.7l7.9-5.2" />
     </>
   ),
+  pay: <path d="M13 3L5 13.5h6L10 21l8-10.5h-6z" />,
   request: <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />,
 };
 
-/** Buy / Sell / Send / Request tiles under the Total value card. */
+/** Buy / Sell / Send / Pay (a Lightning invoice) / Request tiles under the Total value card. */
 export function QuickActions() {
-  const { openTrade, openSend } = useSheets();
+  const { openTrade, openSend, openPayInvoice } = useSheets();
 
   return (
-    <div role="group" aria-label="Quick actions" className="-mt-2 grid grid-cols-4 gap-2">
+    <div role="group" aria-label="Quick actions" className="-mt-2 grid grid-cols-5 gap-2">
       <Action
         icon={ICONS.buy}
         label="Buy"
@@ -46,6 +47,15 @@ export function QuickActions() {
           openSend();
         }}
       />
+      <Action
+        icon={ICONS.pay}
+        label="Pay"
+        ariaLabel="Pay a Lightning invoice"
+        onClick={() => {
+          haptic.impact("light");
+          openPayInvoice();
+        }}
+      />
       {/* No backend for requesting sats yet. */}
       <Action icon={ICONS.request} label="Request" soon />
     </div>
@@ -55,11 +65,13 @@ export function QuickActions() {
 function Action({
   icon,
   label,
+  ariaLabel,
   onClick,
   soon,
 }: {
   icon: React.ReactNode;
   label: string;
+  ariaLabel?: string;
   onClick?: () => void;
   soon?: boolean;
 }) {
@@ -68,7 +80,7 @@ function Action({
       type="button"
       onClick={onClick}
       disabled={soon}
-      aria-label={soon ? `${label}, coming soon` : undefined}
+      aria-label={soon ? `${label}, coming soon` : ariaLabel}
       className={cn(
         "press bg-tile relative flex h-[55px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border-0 px-1 py-1.5 text-[11px] leading-[13px] font-medium",
         soon ? "text-on-disabled" : "text-on-tile"

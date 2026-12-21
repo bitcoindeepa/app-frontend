@@ -23,7 +23,9 @@ vi.mock("@simplewebauthn/browser", async (original) => ({
 startBackend();
 
 const authenticate = vi.mocked(startAuthentication);
-const INVOICE = "lnbc210u1pcoffeeshop0000000000000000000000";
+// BOLT 11's example invoice (what it asks for comes from the faked decode)
+const INVOICE =
+  "lnbc2500u1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpuaztrnwngzn3kdzw5hydlzf03qdgm2hdq27cqv3agm2awhz5se903vruatfhq77w3ls4evs3ch9zw97j25emudupq63nyw24cg27h2rspfj9srp";
 
 const decoded = (over: Partial<DecodedInvoice> = {}): DecodedInvoice => ({
   amount: 21_000,
@@ -64,7 +66,8 @@ const field = () => screen.getByRole("textbox", { name: "Lightning invoice" });
 const reviewButton = () => screen.getByRole("button", { name: /^Review/ }) as HTMLButtonElement;
 
 async function review(user: User) {
-  await user.type(field(), `lightning:${INVOICE.toUpperCase()}`);
+  await user.click(field());
+  await user.paste(`lightning:${INVOICE.toUpperCase()}`);
   await screen.findByText("Coffee");
   await user.click(reviewButton());
   await screen.findByRole("dialog", { name: "Review" });
@@ -208,14 +211,14 @@ describe("PayInvoiceSheet", () => {
   it("won't pay from the review once the invoice has expired", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      wallet({ invoice: decoded({ expires_at: new Date(Date.now() + 10_000).toISOString() }) });
+      wallet({ invoice: decoded({ expires_at: new Date(Date.now() + 20_000).toISOString() }) });
       const { user } = await open();
       await review(user);
       const payButton = () =>
         screen.getByRole("button", { name: "Pay 21,000 sats" }) as HTMLButtonElement;
       expect(payButton().disabled).toBe(false);
 
-      vi.advanceTimersByTime(16_000);
+      vi.advanceTimersByTime(31_000);
 
       expect(await screen.findByText(/has expired/)).toBeTruthy();
       expect(payButton().disabled).toBe(true);

@@ -69,9 +69,24 @@ describe("invoices", () => {
   });
 
   it("knows a bolt11 invoice from other text", () => {
-    expect(looksLikeInvoice("lnbc210u1p" + "q".repeat(30))).toBe(true);
-    expect(looksLikeInvoice("lntb1u1p" + "q".repeat(30))).toBe(true);
-    expect(looksLikeInvoice("bc1q" + "q".repeat(30))).toBe(false);
+    // BOLT 11's own example: 2,500 µBTC for "1 cup coffee"
+    const real =
+      "lnbc2500u1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpuaztrnwngzn3kdzw5hydlzf03qdgm2hdq27cqv3agm2awhz5se903vruatfhq77w3ls4evs3ch9zw97j25emudupq63nyw24cg27h2rspfj9srp";
+    expect(looksLikeInvoice(real)).toBe(true);
+    expect(looksLikeInvoice("lntb1u1" + "q".repeat(117))).toBe(true);
+    expect(looksLikeInvoice("lnbcrt1" + "q".repeat(117))).toBe(true);
+    // No amount: the shape is fine (the bot refuses it, with its reason)
+    expect(looksLikeInvoice("lnbc1" + "q".repeat(117))).toBe(true);
+    // Too short: no room for the signature
+    expect(looksLikeInvoice(real.slice(0, 60))).toBe(false);
+    // A letter bech32 never uses (b, i, o), or a bad amount multiplier
+    expect(looksLikeInvoice(real.replace("pvjluez", "pvjloez"))).toBe(false);
+    expect(looksLikeInvoice("lnbc2500x1" + "q".repeat(117))).toBe(false);
+    expect(looksLikeInvoice("lnbc02500u1" + "q".repeat(117))).toBe(false);
+    // Upper case before normalizeInvoice, other networks, other things
+    expect(looksLikeInvoice(real.toUpperCase())).toBe(false);
+    expect(looksLikeInvoice("lnxy1" + "q".repeat(117))).toBe(false);
+    expect(looksLikeInvoice("bc1q" + "q".repeat(117))).toBe(false);
     expect(looksLikeInvoice("lnbc1")).toBe(false);
     expect(looksLikeInvoice("")).toBe(false);
   });

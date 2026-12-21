@@ -89,9 +89,18 @@ export function normalizeInvoice(input: string): string {
     .toLowerCase();
 }
 
-/** Looks like a bolt11 invoice (mainnet, testnet, signet or regtest); the bot checks the rest */
-export const looksLikeInvoice = (invoice: string) =>
-  /^ln(bc|tb|tbs|bcrt)[0-9a-z]{20,}$/.test(invoice);
+/**
+ * Has the shape of a bolt11 invoice (BOLT 11): `ln` + network (mainnet,
+ * testnet, signet or regtest) + an optional amount (digits, then m/u/n/p),
+ * the separator `1`, then at least a timestamp, signature and checksum
+ * (7 + 104 + 6 characters) in bech32's alphabet (no b, i, o or 1).
+ * Lower case: run it on normalizeInvoice's output. The bot checks the rest
+ * (checksum, signature, expiry, amount).
+ */
+const BOLT11 =
+  /^ln(?:bc|tb|tbs|bcrt)(?:[1-9][0-9]*[munp]?)?1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{117,}$/;
+
+export const looksLikeInvoice = (invoice: string) => BOLT11.test(invoice);
 
 export const FINAL_P2P_STATUSES: P2pTransferStatus[] = [
   "completed",

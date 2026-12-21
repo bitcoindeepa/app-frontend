@@ -208,6 +208,41 @@ describe("PayInvoiceSheet", () => {
     expect(keys[1]).toBe(keys[0]);
   });
 
+  it("lets them check an unknown outcome even when the balance now says it went through", async () => {
+    let balance = 50_000;
+    backend("GET", "/p2p/me", () => Response.json(p2pMe({ balance })));
+    backend("GET", "/transaction/dca-summary", walletSummary());
+    backend("GET", "/user/me", userMe());
+    backend("POST", "/p2p/invoice/decode", decoded());
+    backend("GET", "/passkey", passkeyStatus());
+    backend("POST", "/passkey/approve/options", { challenge: "abc" });
+    let down = true;
+    const pays = backend("POST", "/p2p/invoice/pay", () =>
+      down
+        ? Response.json({ message: "Timed out", code: "outcome_unknown" }, { status: 502 })
+        : Response.json(paid)
+    );
+    backend("GET", "/p2p/transfers/tr_12345678abcd", paid);
+    const { user } = await open();
+    await review(user);
+    // It went through: the balance read after the error no longer covers it
+    balance = 1_000;
+
+    await user.click(screen.getByRole("button", { name: "Pay 21,000 sats" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/won't pay twice/);
+    const payButton = () =>
+      screen.getByRole("button", { name: "Pay 21,000 sats" }) as HTMLButtonElement;
+    await waitFor(() => expect(payButton().disabled).toBe(false));
+    expect(screen.queryByText(/balance isn't enough/)).toBeNull();
+
+    down = false;
+    await user.click(payButton());
+    expect(await screen.findByText("Invoice paid: Coffee")).toBeTruthy();
+    const keys = pays.map((p) => (p.body as { idempotency_key: string }).idempotency_key);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+  });
+
   it("won't pay from the review once the invoice has expired", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

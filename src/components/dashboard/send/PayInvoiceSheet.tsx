@@ -91,7 +91,14 @@ export default function PayInvoiceSheet({
   const rate = currentBtcPrice || 0;
   const lkrFor = (s: number) => (rate > 0 ? (s / 1e8) * rate : 0);
   const info = decoded.valid ? decoded.data : undefined;
-  const blocked = info && me.data ? blockedReason(info, balance, limits, now) : undefined;
+  // The invoice a payment was already tried for (an unknown outcome). Asking
+  // the bot again with its key only looks that payment up, never pays twice,
+  // so it is never blocked: if it went through, the fresh balance and limits
+  // already count it and would wrongly say it can't be paid
+  const [attemptedInvoice, setAttemptedInvoice] = useState<string>();
+  const attempted = !!invoice && attemptedInvoice === invoice;
+  const blocked =
+    info && me.data && !attempted ? blockedReason(info, balance, limits, now) : undefined;
   const ready = !!info && !!me.data && !blocked;
   const busy = pay.isPending;
 
@@ -133,6 +140,8 @@ export default function PayInvoiceSheet({
         !(err instanceof FetchyError) ||
         err.code === "outcome_unknown" ||
         err.code === "in_progress";
+      // It may have gone through: Pay again only looks it up
+      if (unknown) setAttemptedInvoice(invoice);
       setPayError(
         unknown
           ? "We couldn't confirm this payment yet. Tap Pay again to check: it won't pay twice."

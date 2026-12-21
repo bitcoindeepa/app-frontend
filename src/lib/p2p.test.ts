@@ -6,6 +6,7 @@ import {
   normalizeRecipient,
   p2pPollInterval,
   recipientLabel,
+  withFeeReserve,
   type P2pTransferStatus,
 } from "@/lib/p2p";
 
@@ -73,5 +74,13 @@ describe("invoices", () => {
     expect(looksLikeInvoice("bc1q" + "q".repeat(30))).toBe(false);
     expect(looksLikeInvoice("lnbc1")).toBe(false);
     expect(looksLikeInvoice("")).toBe(false);
+  });
+});
+
+describe("withFeeReserve", () => {
+  it("adds the bot's 2% routing fee reserve, rounded up", () => {
+    expect(withFeeReserve(98)).toBe(100);
+    expect(withFeeReserve(21_000)).toBe(21_429);
+    expect(withFeeReserve(1)).toBe(2);
   });
 });

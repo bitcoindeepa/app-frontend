@@ -126,3 +126,11 @@ export function recipientLabel(r: P2pRecipient | undefined): string {
   if (r.name && r.username && r.name !== `@${r.username}`) return `${r.name} (@${r.username})`;
   return r.name || (r.username ? `@${r.username}` : String(r.telegram_id));
 }
+
+/**
+ * What the bot holds back to pay an invoice: the amount plus up to 2% for
+ * routing fees (the bot's AmountWithFeeReserve, rounded the same way)
+ */
+export function withFeeReserve(sats: number): number {
+  return Math.floor((sats * 100 + 97) / 98);
+}

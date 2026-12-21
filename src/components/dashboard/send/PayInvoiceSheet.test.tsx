@@ -90,6 +90,8 @@ describe("PayInvoiceSheet", () => {
     expect(screen.getByText("21,000 sats")).toBeTruthy();
     expect(decodes.at(-1)?.body).toEqual({ invoice: INVOICE });
     expect(reviewButton().disabled).toBe(false);
+    // Typed key by key, it is read once, when it stops changing
+    expect(decodes).toHaveLength(1);
   });
 
   it("says when what's typed isn't an invoice, without asking the backend", async () => {
@@ -111,7 +113,12 @@ describe("PayInvoiceSheet", () => {
 
   it("won't pay an invoice above the balance, the limit or past its expiry", async () => {
     for (const [setup, reason] of [
-      [{ me: p2pMe({ balance: 1_000 }) }, "Your balance isn't enough for this invoice."],
+      [{ me: p2pMe({ balance: 1_000 }) }, /balance isn't enough/],
+      // Exactly the amount leaves nothing for the routing fee the bot holds back
+      [
+        { me: p2pMe({ balance: 21_000 }) },
+        /balance isn't enough for this invoice and its network fee/,
+      ],
       [{ invoice: decoded({ over_limit: true }) }, "You can pay up to 100,000 sats at a time."],
       [{ invoice: decoded({ expires_at: "2020-01-01T00:00:00Z" }) }, /has expired/],
     ] as const) {
@@ -168,6 +175,53 @@ describe("PayInvoiceSheet", () => {
     await waitFor(() => expect(pays).toHaveLength(2));
     const keys = pays.map((p) => (p.body as { idempotency_key: string }).idempotency_key);
     expect(keys[1]).toBe(keys[0]);
+  });
+
+  it("keeps the payment's key through Back and Review again", async () => {
+    wallet();
+    backend("GET", "/passkey", passkeyStatus());
+    backend("POST", "/passkey/approve/options", { challenge: "abc" });
+    let down = true;
+    const pays = backend("POST", "/p2p/invoice/pay", () =>
+      down
+        ? Response.json({ message: "Timed out", code: "outcome_unknown" }, { status: 502 })
+        : Response.json(paid)
+    );
+    backend("GET", "/p2p/transfers/tr_12345678abcd", paid);
+    const { user } = await open();
+    await review(user);
+    await user.click(screen.getByRole("button", { name: "Pay 21,000 sats" }));
+    await screen.findByRole("alert");
+
+    await user.click(screen.getByRole("button", { name: /back/i }));
+    await screen.findByRole("dialog", { name: "Pay invoice" });
+    await user.click(reviewButton());
+    await screen.findByRole("dialog", { name: "Review" });
+    down = false;
+    await user.click(screen.getByRole("button", { name: "Pay 21,000 sats" }));
+
+    await waitFor(() => expect(pays).toHaveLength(2));
+    const keys = pays.map((p) => (p.body as { idempotency_key: string }).idempotency_key);
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  it("won't pay from the review once the invoice has expired", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      wallet({ invoice: decoded({ expires_at: new Date(Date.now() + 10_000).toISOString() }) });
+      const { user } = await open();
+      await review(user);
+      const payButton = () =>
+        screen.getByRole("button", { name: "Pay 21,000 sats" }) as HTMLButtonElement;
+      expect(payButton().disabled).toBe(false);
+
+      vi.advanceTimersByTime(16_000);
+
+      expect(await screen.findByText(/has expired/)).toBeTruthy();
+      expect(payButton().disabled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("pays with no passkey step in the Mini App", async () => {

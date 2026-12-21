@@ -112,15 +112,25 @@ export function useRecipient(input: string) {
  */
 export function useDecodedInvoice(invoice: string) {
   const isAuthed = useSession().status === "authenticated";
+  // Typed by hand, it is read once it stops changing, not on every key
+  const settled = useDebounced(invoice);
   const valid = looksLikeInvoice(invoice);
+  const current = settled === invoice;
   const query = useQuery({
-    queryKey: queryKeys.p2pInvoice(invoice),
-    queryFn: () => fetchy.post<DecodedInvoice>("/p2p/invoice/decode", { invoice }),
-    enabled: isAuthed && valid,
+    queryKey: withWallet(queryKeys.p2pInvoice(settled)),
+    queryFn: () => fetchy.post<DecodedInvoice>("/p2p/invoice/decode", { invoice: settled }),
+    enabled: isAuthed && looksLikeInvoice(settled),
     staleTime: 60_000,
     retry: retryUnless4xx,
   });
-  return { valid, ...query };
+  // Only an answer for exactly what is in the box counts
+  return {
+    valid,
+    ...query,
+    data: current ? query.data : undefined,
+    error: current ? query.error : null,
+    isFetching: valid && (!current || query.isFetching),
+  };
 }
 
 /**

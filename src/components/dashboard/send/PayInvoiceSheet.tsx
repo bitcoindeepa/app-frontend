@@ -15,7 +15,7 @@ import { useWalletMetrics } from "@/hooks/query/useWalletMetrics";
 import { PasskeyStepError } from "@/lib/passkey";
 import { FetchyError } from "@/lib/fetchy";
 import { fmtActivityDateTime, fmtLkrCurrency, fmtSatsUnit } from "@/lib/formatters";
-import { isReloginError, normalizeInvoice, type DecodedInvoice } from "@/lib/p2p";
+import { isReloginError, normalizeInvoice, withFeeReserve, type DecodedInvoice } from "@/lib/p2p";
 import { newPaymentKey } from "@/lib/payment-key";
 import { haptic } from "@/platform";
 
@@ -37,7 +37,9 @@ function blockedReason(
   if (limits && invoice.amount > limits.daily_remaining) {
     return `You can pay ${fmtSatsUnit(limits.daily_remaining)} more today.`;
   }
-  if (invoice.amount > balance) return "Your balance isn't enough for this invoice.";
+  if (withFeeReserve(invoice.amount) > balance) {
+    return "Your balance isn't enough for this invoice and its network fee.";
+  }
   return undefined;
 }
 
@@ -73,7 +75,9 @@ export default function PayInvoiceSheet({
   const invoice = normalizeInvoice(typed);
   const decoded = useDecodedInvoice(invoice);
   const { data: transfer } = useP2pTransfer(transferId ?? "");
-  const paymentKey = useRef(newPaymentKey());
+  // One key per invoice: Back and Review again after an unknown outcome
+  // keeps it, so paying again checks that payment instead of starting one
+  const paymentKey = useRef({ invoice: "", key: newPaymentKey() });
   // The clock an invoice's expiry is checked against, moved on while open
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -100,8 +104,10 @@ export default function PayInvoiceSheet({
   const toReview = () => {
     if (!ready) return;
     haptic.impact("light");
-    // A new payment: a new key
-    paymentKey.current = newPaymentKey();
+    // Another invoice: a new payment, so a new key
+    if (paymentKey.current.invoice !== invoice) {
+      paymentKey.current = { invoice, key: newPaymentKey() };
+    }
     setPayError(undefined);
     go("review", "fwd");
   };
@@ -110,7 +116,7 @@ export default function PayInvoiceSheet({
     haptic.impact("heavy");
     setPayError(undefined);
     try {
-      const t = await pay.mutateAsync({ invoice, idempotency_key: paymentKey.current });
+      const t = await pay.mutateAsync({ invoice, idempotency_key: paymentKey.current.key });
       haptic.notify(t.status === "failed" ? "error" : "success");
       setTransferId(t.id);
     } catch (err) {
@@ -275,7 +281,7 @@ export default function PayInvoiceSheet({
           small={rate > 0 ? `≈ ${fmtLkrCurrency(lkrFor(info.amount))}` : undefined}
         />
         <InfoRow>A small Lightning network fee may be added.</InfoRow>
-        {payError && <ErrorRow>{payError}</ErrorRow>}
+        {blocked ? <ErrorRow>{blocked}</ErrorRow> : payError && <ErrorRow>{payError}</ErrorRow>}
         <KeyValueList
           className="mb-3"
           rows={[
@@ -298,7 +304,7 @@ export default function PayInvoiceSheet({
     );
     footer = (
       <>
-        <Button loading={busy} onClick={() => void onPay()}>
+        <Button loading={busy} disabled={!busy && !!blocked} onClick={() => void onPay()}>
           Pay {fmtSatsUnit(info.amount)}
         </Button>
         <p className="text-ink3 mt-2 text-center text-[12px] font-semibold">

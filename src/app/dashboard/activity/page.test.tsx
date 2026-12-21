@@ -300,6 +300,35 @@ describe("the Activity page", () => {
   });
 
   describe("when there is nothing, or something fails", () => {
+    it("web, several wallets: says whose activity it is, and switches", async () => {
+      history();
+      backend("GET", "/wallets", {
+        wallets: [
+          { id: "w_tg", kind: "telegram", label: "@main_account", selected: false },
+          { id: "w_web", kind: "web", label: "Web wallet", selected: true },
+        ],
+        selected_wallet_id: "w_web",
+      });
+      const { user } = renderScreen(<ActivityPage />);
+
+      const walletChip = await screen.findByRole("button", { name: /^Wallet: Web wallet/ });
+      await user.click(walletChip);
+      await user.click(await screen.findByRole("button", { name: /@main_account/ }));
+      expect(sessionStorage.getItem("bd:wallet")).toBe("w_tg");
+      sessionStorage.clear();
+    });
+
+    it("no wallet chip with a single wallet", async () => {
+      history();
+      const lists = backend("GET", "/wallets", {
+        wallets: [{ id: "w_tg", kind: "telegram", label: "@main_account", selected: true }],
+        selected_wallet_id: "w_tg",
+      });
+      renderScreen(<ActivityPage />);
+      await waitFor(() => expect(lists).toHaveLength(1));
+      expect(screen.queryByRole("button", { name: /^Wallet:/ })).toBeNull();
+    });
+
     it("welcomes a member with no activity yet", async () => {
       history();
       renderScreen(<ActivityPage />);

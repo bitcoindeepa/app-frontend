@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { KeyValueList } from "@/components/ui/section";
 import { useBuyPrice, useCreateBuyLink } from "@/hooks/query/useBuy";
+import { useMoneyWallet } from "@/hooks/query/useWallets";
 import { type CheckoutDetailField, checkoutDetailsMissing } from "@/hooks/query/useCheckoutDetails";
 import { CheckoutDetailsForm } from "@/components/checkout/CheckoutDetailsForm";
 import { estimateBuy } from "@/lib/buy";
@@ -24,6 +25,7 @@ import {
 } from "./DualAmount";
 import { ErrorRow, ReviewHeader, WarningRow } from "./parts";
 import { verifyCopy } from "./verify-copy";
+import { track } from "@/lib/analytics";
 
 const PRESETS = [1_000, 2_500, 5_000, 10_000];
 
@@ -49,6 +51,8 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
     isFetching: priceFetching,
   } = useBuyPrice(open);
   const createLink = useCreateBuyLink();
+  // Several wallets: the sats go to this tab's
+  const toWallet = useMoneyWallet();
   const { reset: resetCreateLink } = createLink;
   const redirectToPayHere = usePayHereRedirect();
 
@@ -128,6 +132,8 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
     haptic.impact("medium");
     createLink.mutate(parsed.data, {
       onSuccess: ({ link, order_id }) => {
+        // Before the redirect, which leaves the app. No amount or order id.
+        track("buy_checkout_started");
         if (redirectToPayHere(link)) {
           checkoutOrderId.current = order_id;
           haptic.notify("success");
@@ -272,7 +278,7 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
               { k: `Fees (${fmtFeePercent(feeBps)})`, v: fmtLkrExact(estimate.feeLkr) },
               { k: "Rate", v: `${fmtLkrCurrency(price.btcLkrPrice)} / BTC` },
               { k: "Pay with", v: "PayHere" },
-              { k: "Sats go to", v: "Your Bitcoin Deepa wallet" },
+              { k: "Sats go to", v: toWallet?.label ?? "Your Bitcoin Deepa wallet" },
             ]}
           />
           <p className="text-ink3 mt-3 px-1 text-center text-[12px] leading-4 font-semibold">

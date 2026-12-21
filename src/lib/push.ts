@@ -236,6 +236,24 @@ export async function forgetPushOnLogout(): Promise<void> {
 }
 
 /**
+ * Signed out any other way (a 401 after the session expired or was revoked,
+ * or "log out of all devices" from another device): drop the browser's
+ * subscription so this device stops getting that member's notifications. The
+ * server can't be told without a session; its next push here gets a 410 and
+ * the row goes. Keeps the owner, so the same member signing back in gets push
+ * again without being asked. Never throws.
+ */
+export async function dropPushLocally(): Promise<void> {
+  try {
+    const sub = await currentSubscription();
+    if (sub) await sub.unsubscribe().catch(() => {});
+  } catch {
+    // Push isn't available here
+  }
+  set({ status: snap.status === "on" ? "off" : snap.status, endpoint: null, categories: null });
+}
+
+/**
  * After sign-in and on every start: make sure this device's subscription is
  * on the server for this member. The register call is an upsert, so this also
  * picks up a subscription the browser renewed by itself.

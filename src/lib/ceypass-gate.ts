@@ -34,10 +34,14 @@ export interface CeyPassLoginResult {
    *   account holds nothing, so offer to connect a different CeyPass account
    * - web_account: it's a Bitcoin Deepa account made on the web
    */
-  reason?: "other_telegram" | "web_account";
+  reason?: "other_telegram" | "web_account" | "telegram_removed";
   telegram_username?: string | null;
   can_switch?: boolean;
-  /** For `connect_required`: they were connected, but Bitcoin Deepa lost access */
+  /**
+   * For `connect_required`: they were connected, but Bitcoin Deepa lost access,
+   * or (`reason: "telegram_removed"`) this Telegram account was removed from
+   * their CeyPass
+   */
   reconnect?: boolean;
 }
 

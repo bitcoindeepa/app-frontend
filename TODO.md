@@ -8,7 +8,7 @@ Done on `rr/web-pwa-support`: the platform layer, auth (`useSession`, token expi
 
 Before deploying (tested 2026-11-13 against the dev backend):
 
-- [ ] Set `NEXT_PUBLIC_GA_ID` on Vercel (analytics is off when unset)
+- [ ] Set `NEXT_PUBLIC_GA_MEASUREMENT_ID`, `NEXT_PUBLIC_POSTHOG_KEY` and `NEXT_PUBLIC_META_PIXEL_ID` on Vercel (each is off when unset)
 - [x] `bun run build` passes (`/api/user` dynamic)
 - Inside Telegram (bot @ceylabs_tma_bot, via a CeyPort tunnel):
   - [x] Android (Galaxy S24):
@@ -110,7 +110,7 @@ Decide first:
   - no stale pages
   - `sw.js` updates ship
 
-## Replace telegram-ui with our own components
+## Replace telegram-ui with our own components (Done)
 
 Done on `rr/base-ui-components` (based on `rr/web-pwa-support`). `@telegram-apps/telegram-ui` was unmaintained (last release Oct 2025) and React 18 only.
 

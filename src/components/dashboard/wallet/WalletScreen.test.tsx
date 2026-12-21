@@ -6,14 +6,19 @@ import { userMe, walletSummary } from "@/test/fixtures";
 import { INIT_DATA, setPlatform, telegramPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
-import { signInWeb, signOut } from "@/test/session";
+import { signInMiniApp, signInWeb, signOut } from "@/test/session";
+import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
+import { WALLET_SETUP_TEXT } from "@/components/dashboard/wallet/WalletSetup";
 import type { DCSummary } from "@/lib/types";
 import { WalletScreen } from "@/components/dashboard/wallet/WalletScreen";
+import { getAppLockSnapshot, unlockApp } from "@/lib/app-lock";
+import { OFFER_GONE_MESSAGE } from "@/hooks/query/useTelegramOffers";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 const sheets = vi.hoisted(() => ({
   openTrade: vi.fn(),
   openSend: vi.fn(),
+  openPayInvoice: vi.fn(),
   openAddBank: vi.fn(),
   openCalculator: vi.fn(),
   openSettings: vi.fn(),
@@ -127,6 +132,7 @@ beforeEach(async () => {
   setPlatform(webPlatform());
   assign = stubLocation("/dashboard").assign;
   localStorage.clear();
+  sessionStorage.clear();
   router.push.mockReset();
   Object.values(sheets).forEach((spy) => spy.mockReset());
   await signInWeb();
@@ -237,7 +243,7 @@ describe("the wallet", () => {
   });
 
   describe("quick actions", () => {
-    it("open the buy, sell and send sheets", async () => {
+    it("open the buy, sell, send and pay invoice sheets", async () => {
       member();
       const { user } = await open();
       const actions = within(screen.getByRole("group", { name: "Quick actions" }));
@@ -245,9 +251,11 @@ describe("the wallet", () => {
       await user.click(actions.getByRole("button", { name: "Buy" }));
       await user.click(actions.getByRole("button", { name: "Sell" }));
       await user.click(actions.getByRole("button", { name: "Send" }));
+      await user.click(actions.getByRole("button", { name: "Pay a Lightning invoice" }));
 
       expect(sheets.openTrade.mock.calls).toEqual([["buy"], ["sell"]]);
       expect(sheets.openSend).toHaveBeenCalledTimes(1);
+      expect(sheets.openPayInvoice).toHaveBeenCalledTimes(1);
     });
 
     it("show Request as coming soon", async () => {
@@ -361,7 +369,11 @@ describe("the wallet", () => {
       const { user } = await open();
       await user.click(await screen.findByRole("button", { name: /^Confirm your email/ }));
       expect(await screen.findByText("Close and reopen the app, then try again.")).toBeTruthy();
-      expect(seen[0].body).toEqual({ return_to: "/dashboard/profile", init_data: INIT_DATA });
+      expect(seen[0].body).toEqual({
+        return_to: "/dashboard/profile",
+        init_data: INIT_DATA,
+        in_browser: true,
+      });
     });
 
     it("says why it couldn't connect", async () => {
@@ -439,5 +451,288 @@ describe("the wallet", () => {
     expect(screen.queryByRole("button", { name: /^Balance/ })).toBeNull();
     expect(screen.queryByText(/0\s*sats/)).toBeNull();
     expect(screen.queryByText("Your first sats are one tap away")).toBeNull();
+  });
+});
+
+describe("several wallets (one CeyPass account)", () => {
+  const TG = { id: "w_tg", kind: "telegram", label: "@main_account" };
+  const WEB = { id: "w_web", kind: "web", label: "Web wallet" };
+  const list = (selected: string, wallets = [TG, WEB]) => ({
+    wallets: wallets.map((w) => ({ ...w, selected: w.id === selected })),
+    selected_wallet_id: selected,
+  });
+  const PLAN = {
+    payhere_sub_id: "sub_1",
+    package_id: "pkg_w1",
+    package_name: "Shrimp Weekly",
+    frequency: "weekly",
+    dca_price: 1000,
+    subscription_start_date: "2026-10-01T04:30:00Z",
+    next_billing_date: "2026-12-03T04:30:00Z",
+    created_at: "2026-10-01T04:30:00Z",
+    updated_at: "2026-11-19T04:30:00Z",
+    is_active: true,
+    wallet_id: "w_tg",
+  };
+
+  it("web: switches this tab's wallet and reads everything again for it", async () => {
+    member();
+    backend("GET", "/wallets", (req) =>
+      list(req.headers.get("X-Wallet-Id") === "w_web" ? "w_web" : "w_tg")
+    );
+    const { user } = await open();
+
+    const chip = await screen.findByRole("button", { name: /^Wallet: @main_account/ });
+    // On the balance card, in place of its "Total value" label
+    expect(hero().contains(chip)).toBe(true);
+    expect(hero().textContent).not.toContain("Total value");
+    const summaries = backend("GET", "/transaction/dca-summary", (req) =>
+      walletSummary({
+        total_balance: req.headers.get("X-Wallet-Id") === "w_web" ? 7_000 : 1_000,
+      })
+    );
+    expect(chip.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(chip.getAttribute("aria-expanded")).toBe("false");
+    await user.click(chip);
+    expect(chip.getAttribute("aria-expanded")).toBe("true");
+    await user.click(await screen.findByRole("button", { name: /Web wallet/ }));
+
+    // This tab only (and where a new tab starts)
+    expect(sessionStorage.getItem("bd:wallet")).toBe("w_web");
+    expect(localStorage.getItem("bd:last-wallet")).toBe("w_web");
+    // Only the picked wallet's balance
+    await waitFor(() => expect(summaries.length).toBeGreaterThan(0));
+    expect(summaries.at(-1)?.headers.get("X-Wallet-Id")).toBe("w_web");
+    await waitFor(() =>
+      expect(balance().getAttribute("aria-label")).toBe("Balance 7,000 sats. Tap to switch units")
+    );
+    expect(screen.getByRole("button", { name: /^Wallet: Web wallet/ })).toBeTruthy();
+  });
+
+  it("web: no switcher with a single wallet", async () => {
+    member();
+    const lists = backend("GET", "/wallets", list("w_tg", [TG]));
+    await open();
+    await waitFor(() => expect(lists).toHaveLength(1));
+    expect(screen.queryByRole("button", { name: /^Wallet:/ })).toBeNull();
+    expect(hero().textContent).toContain("Total value");
+  });
+
+  it("Mini App: no switcher (it's always its own Telegram account)", async () => {
+    signOut();
+    setPlatform(telegramPlatform());
+    await signInMiniApp();
+    member();
+    const lists = backend("GET", "/wallets", list("w_tg"));
+    await open();
+    await waitFor(() => expect(lists).toHaveLength(1));
+    expect(screen.queryByRole("button", { name: /^Wallet:/ })).toBeNull();
+  });
+
+  it("says which wallet the plan pays into", async () => {
+    member();
+    backend("GET", "/subscription/current", PLAN);
+    backend("GET", "/wallets", list("w_web"));
+    await open();
+    expect(await screen.findByText("Pays into @main_account")).toBeTruthy();
+  });
+
+  it("dates the plan's last reward from the plan, not from this tab's wallet", async () => {
+    member();
+    backend("GET", "/subscription/current", {
+      ...PLAN,
+      last_reward_at: "2026-11-20T04:30:00Z",
+    });
+    backend("GET", "/wallets", list("w_web"));
+    await open();
+    const card = (await screen.findByText("Last reward")).parentElement!;
+    await waitFor(() => expect(card.textContent).toContain("20 Nov"));
+  });
+
+  it("no wallet note with a single wallet", async () => {
+    member();
+    backend("GET", "/subscription/current", PLAN);
+    const lists = backend("GET", "/wallets", list("w_tg", [TG]));
+    await open();
+    await waitFor(() => expect(lists).toHaveLength(1));
+    expect(screen.queryByText(/Pays into/)).toBeNull();
+  });
+
+  describe("Set up your wallet", () => {
+    it("web, no wallet yet: Use a web wallet makes it, and the card goes", async () => {
+      member();
+      let status: "none" | "ready" = "none";
+      backend("GET", "/user/me", () => userMe({ wallet_status: status, wallet: null }));
+      backend("GET", "/wallets", { wallets: [], selected_wallet_id: null });
+      backend("POST", "/user/telegram-link-ticket", { start_param: "wl_abc" });
+      const made = backend("POST", "/wallets/web", () => {
+        status = "ready";
+        return list("w_web", [WEB]);
+      });
+      const { user } = renderScreen(<WalletScreen />);
+
+      expect(await screen.findByText("Set up your wallet")).toBeTruthy();
+      expect(screen.getByText(WALLET_SETUP_TEXT)).toBeTruthy();
+      // Nothing is down: there's no wallet to read yet
+      expect(await screen.findByText("No wallet yet")).toBeTruthy();
+      expect(screen.queryByText("Balance unavailable")).toBeNull();
+      // Link Telegram opens the Mini App with the one-time ticket
+      await waitFor(() =>
+        expect(screen.getByRole("link", { name: /Link Telegram/ }).getAttribute("href")).toBe(
+          `${TELEGRAM_MINI_APP_URL}?startapp=wl_abc`
+        )
+      );
+
+      await user.click(screen.getByRole("button", { name: "Use a web wallet" }));
+      await waitFor(() => expect(made).toHaveLength(1));
+      await waitFor(() => expect(screen.queryByText("Set up your wallet")).toBeNull());
+    });
+
+    it("not shown once they have a wallet", async () => {
+      member();
+      const me = backend("GET", "/user/me", userMe({ wallet_status: "ready" }));
+      await open();
+      await waitFor(() => expect(me.length).toBeGreaterThan(0));
+      expect(screen.queryByText("Set up your wallet")).toBeNull();
+    });
+
+    it("Mini App: never shown", async () => {
+      signOut();
+      setPlatform(telegramPlatform());
+      await signInMiniApp();
+      member();
+      const me = backend("GET", "/user/me", userMe({ wallet_status: "none" }));
+      await open();
+      await waitFor(() => expect(me.length).toBeGreaterThan(0));
+      expect(screen.queryByText("Set up your wallet")).toBeNull();
+    });
+  });
+});
+
+describe("Telegram accounts found in their CeyPass", () => {
+  const OFFER = { telegram_id: "100000061", username: "other_account" };
+
+  it("web: offers it, and adds it only when they tap Add", async () => {
+    member();
+    let offered = [OFFER];
+    const reads = backend("GET", "/wallets/telegram-offers", () => ({ offers: offered }));
+    const adds = backend("POST", "/wallets/telegram-offers/100000061/add", () => {
+      offered = [];
+      return { added: true };
+    });
+    const { user } = await open();
+
+    const card = await screen.findByRole("region", { name: "Add @other_account" });
+    expect(card.textContent).toContain("We found @other_account in your CeyPass");
+    expect(adds).toHaveLength(0);
+
+    await user.click(within(card).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(adds).toHaveLength(1));
+    expect(await screen.findByText("@other_account added")).toBeTruthy();
+    // Read again: theirs now, so no longer offered
+    await waitFor(() => expect(reads.length).toBeGreaterThan(1));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Add @other_account" })).toBeNull()
+    );
+  });
+
+  it("says why when it can't be added", async () => {
+    member();
+    backend("GET", "/wallets/telegram-offers", { offers: [OFFER] });
+    backend(
+      "POST",
+      "/wallets/telegram-offers/100000061/add",
+      failWith(
+        404,
+        "This Telegram account can't be added. Refresh and try again.",
+        "offer_not_found"
+      )
+    );
+    const { user } = await open();
+    const card = await screen.findByRole("region", { name: "Add @other_account" });
+    await user.click(within(card).getByRole("button", { name: "Add" }));
+    expect(await screen.findByText("Couldn't add @other_account")).toBeTruthy();
+    // Not the backend's "Refresh and try again": that wouldn't help
+    expect(screen.getByText(OFFER_GONE_MESSAGE)).toBeTruthy();
+  });
+
+  it("says so even when the card is gone by then (no longer offered)", async () => {
+    member();
+    let offered = [{ telegram_id: "100000062", username: null }];
+    backend("GET", "/wallets/telegram-offers", () => ({ offers: offered }));
+    backend("POST", "/wallets/telegram-offers/100000062/add", () => {
+      offered = [];
+      return { added: true };
+    });
+    const { user } = await open();
+    const card = await screen.findByRole("region", { name: "Add a Telegram account" });
+    await user.click(within(card).getByRole("button", { name: "Add" }));
+    // Capitalised when it has no username
+    expect(await screen.findByText("A Telegram account added")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Add a Telegram account" })).toBeNull()
+    );
+  });
+
+  it("titles wrap instead of being cut off", async () => {
+    member();
+    backend("GET", "/wallets/telegram-offers", {
+      offers: [{ telegram_id: "100000064", username: "a_rather_long_username_32_chars" }],
+    });
+    await open();
+    const title = await screen.findByRole("heading", {
+      name: "Add @a_rather_long_username_32_chars as a wallet?",
+    });
+    expect(title.className).not.toContain("truncate");
+  });
+
+  it("a locked session: the lock screen asks for the passkey, no error toast", async () => {
+    member();
+    backend("GET", "/wallets/telegram-offers", { offers: [OFFER] });
+    const adds = backend(
+      "POST",
+      "/wallets/telegram-offers/100000061/add",
+      failWith(403, "Unlock with your passkey", "passkey_required")
+    );
+    const { user } = await open();
+    const card = await screen.findByRole("region", { name: "Add @other_account" });
+    await user.click(within(card).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(adds).toHaveLength(1));
+    await waitFor(() => expect(getAppLockSnapshot()).toBe(true));
+    expect(screen.queryByText("Couldn't add @other_account")).toBeNull();
+    unlockApp();
+  });
+
+  it("Not now hides it in this browser, without asking the backend", async () => {
+    member();
+    backend("GET", "/wallets/telegram-offers", {
+      offers: [OFFER, { telegram_id: "100000062", username: null }],
+    });
+    const adds = backend("POST", "/wallets/telegram-offers/100000061/add", { added: true });
+    const { user, unmount } = await open();
+    const card = await screen.findByRole("region", { name: "Add @other_account" });
+    expect(screen.getByRole("region", { name: "Add a Telegram account" })).toBeTruthy();
+
+    await user.click(within(card).getByRole("button", { name: "Not now" }));
+    expect(screen.queryByRole("region", { name: "Add @other_account" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Add a Telegram account" })).toBeTruthy();
+    expect(adds).toHaveLength(0);
+
+    // Still hidden next time in this browser
+    unmount();
+    await open();
+    expect(await screen.findByRole("region", { name: "Add a Telegram account" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Add @other_account" })).toBeNull();
+  });
+
+  it("Mini App: never asked", async () => {
+    signOut();
+    setPlatform(telegramPlatform());
+    await signInMiniApp();
+    member();
+    const reads = backend("GET", "/wallets/telegram-offers", { offers: [OFFER] });
+    await open();
+    expect(reads).toHaveLength(0);
+    expect(screen.queryByRole("region", { name: /^Add / })).toBeNull();
   });
 });

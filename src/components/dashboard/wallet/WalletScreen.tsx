@@ -3,6 +3,10 @@
 import { TotalValueCard } from "./TotalValueCard";
 import { QuickActions } from "./QuickActions";
 import { GetStartedCard } from "./GetStartedCard";
+import { WalletSetupCard } from "./WalletSetup";
+import { TelegramOfferCards } from "./TelegramOfferCard";
+import { useWalletSetupNeeded } from "@/hooks/query/useWallets";
+import { WalletSwitcher, usePlanWalletNote, useWalletSwitcherShown } from "./WalletSwitcher";
 import { PlanSummaryCard } from "./PlanSummaryCard";
 import { PerformanceGrid } from "./PerformanceGrid";
 import { PortfolioChart } from "./PortfolioChart";
@@ -18,6 +22,9 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
   const { currency, toggle: toggleCurrency } = useDisplayCurrency();
   const { subscription, subscriptionLoading } = useUser();
   const { openCalculator } = useSheets();
+  const planWalletNote = usePlanWalletNote(subscription?.walletId);
+  const noWallet = useWalletSetupNeeded();
+  const switcherShown = useWalletSwitcherShown();
 
   const {
     transactions,
@@ -41,9 +48,14 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
 
   const usdRate =
     currentBtcPriceUsd && currentBtcPrice ? currentBtcPriceUsd / currentBtcPrice : undefined;
-  const lastReward = transactions
-    ?.filter((tx) => tx.kind === "RECURRING" && tx.status.toUpperCase() === "SUCCESS")
-    .at(-1)?.created_at;
+  // The plan's own (it may pay into another wallet than this tab's); an
+  // older backend doesn't say, so this wallet's latest plan charge
+  const lastReward =
+    subscription?.lastRewardAt !== undefined
+      ? (subscription.lastRewardAt ?? undefined)
+      : transactions
+          ?.filter((tx) => tx.kind === "RECURRING" && tx.status.toUpperCase() === "SUCCESS")
+          .at(-1)?.created_at;
 
   return (
     <div className="stagger flex w-full flex-col gap-5">
@@ -53,6 +65,9 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
         potSats={potSats}
         potLkr={potLkr}
         balanceAvailable={balanceAvailable}
+        noWallet={noWallet}
+        // Web, several wallets: the balance is this tab's wallet's
+        walletSwitch={switcherShown ? <WalletSwitcher /> : undefined}
         changePercent={changePercent}
         changeLkr={changeLkr}
         visible={visible}
@@ -66,12 +81,19 @@ export function WalletScreen({ news }: { news?: React.ReactNode }) {
 
       <QuickActions />
 
+      {/* Web: Telegram accounts their CeyPass shares, added only if they choose */}
+      <TelegramOfferCards />
+
+      {/* Web, no wallet yet: Link Telegram, or Use a web wallet */}
+      <WalletSetupCard />
+
       {!isLoading && <GetStartedCard hasSats={totalSats > 0} />}
 
       <PlanSummaryCard
         subscription={subscription}
         lastRewardAt={lastReward}
         isLoading={subscriptionLoading}
+        walletNote={planWalletNote}
       />
 
       {news}

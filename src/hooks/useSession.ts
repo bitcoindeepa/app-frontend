@@ -13,7 +13,7 @@ import {
   type SessionStatus,
 } from "@/lib/auth";
 import { usePlatform } from "@/platform";
-import { forgetPushOnLogout } from "@/lib/push";
+import { forgetPushOnLogout, syncPush } from "@/lib/push";
 
 export type { SessionStatus };
 
@@ -46,17 +46,28 @@ export function useSession() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [kind, session.status]);
 
-  /** Throws when the backend didn't confirm it (the session is still on) */
+  const userId = session.user?.id;
+  /**
+   * Throws when the backend didn't confirm it (the session is still on). In
+   * the Mini App it stays on the page: Telegram is its sign-in, so the caller
+   * signs in again from initData (SettingsContent).
+   */
   const logout = useCallback(
     async (everywhere = false) => {
       // While the session still works: stop this device's notifications
       if (kind === "web") await forgetPushOnLogout();
-      await logoutSession(everywhere);
+      try {
+        await logoutSession(everywhere);
+      } catch (error) {
+        // Still signed in: turn this device's notifications back on
+        if (kind === "web" && userId) void syncPush(userId);
+        throw error;
+      }
       // Drop every cached query so the next account starts clean.
       queryClient.clear();
-      router.replace("/");
+      if (kind !== "telegram") router.replace("/");
     },
-    [kind, queryClient, router]
+    [queryClient, router, kind, userId]
   );
 
   return {

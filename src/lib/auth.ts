@@ -287,6 +287,8 @@ export function ceyPassConnectMessage(code: string): string {
       return "Your account is already connected to a different CeyPass account.";
     case "ceypass_reconnect_same_account":
       return RECONNECT_SAME_ACCOUNT_MESSAGE;
+    case "telegram_not_linked":
+      return "Your Telegram account wasn't added to your CeyPass. Tap Connect CeyPass again and keep “Link Telegram” ticked.";
     case "not_configured":
       return "CeyPass isn't available right now.";
     case "rate_limited":

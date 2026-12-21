@@ -12,6 +12,8 @@ import { useToast } from "@/components/ui/toast";
 import { TELEGRAM_BOT_URL } from "@/lib/constants";
 import { walletJoinErrorMessage } from "@/lib/auth";
 import { CeyPassGate } from "@/components/auth/CeyPassGate";
+import { Analytics } from "@/components/analytics/Analytics";
+import { useResetOnWalletPick } from "@/hooks/query/useWallets";
 import { PushSync } from "@/components/push/PushSync";
 import ThemeProvider from "./theme";
 
@@ -51,6 +53,12 @@ function BotWalletOnLaunch() {
   return null;
 }
 
+/** This tab picked another wallet: drop the old one's data */
+function WalletPickReset() {
+  useResetOnWalletPick();
+  return null;
+}
+
 function makeQueryClient() {
   return new QueryClient({
     defaultOptions: {
@@ -81,6 +89,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
         <QueryClientProvider client={queryClient}>
           {/* Needs the query client (useSession). */}
           <RegisterUserOnLaunch />
+          <WalletPickReset />
           {/* Web / PWA: this device's push subscription follows the member */}
           <PushSync />
           <ToastProvider>
@@ -89,6 +98,9 @@ export default function Providers({ children }: { children: React.ReactNode }) {
             {/* Mini App: replaces the app while CeyPass is required and not connected */}
             <CeyPassGate>{children}</CeyPassGate>
             <ConfirmHost />
+            {/* Consent and page views for GA, PostHog and the Meta Pixel; the
+                banner itself is in the dashboard layout, under the passkey lock */}
+            <Analytics />
           </ToastProvider>
         </QueryClientProvider>
       </ThemeProvider>

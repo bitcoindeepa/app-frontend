@@ -9,6 +9,8 @@ export const queryKeys = {
   subscriptionCurrent: ["subscription-current"] as const,
   kycStatus: ["kyc-status"] as const,
   userMe: ["user-me"] as const,
+  wallets: ["wallets"] as const,
+  telegramOffers: ["telegram-offers"] as const,
   telegramLinkTicket: (memberId: string) => ["user", "telegram-link-ticket", memberId] as const,
   passkey: ["passkey"] as const,
   ceyPassStatus: ["auth", "ceypass"] as const,
@@ -23,4 +25,5 @@ export const queryKeys = {
   p2pRecipient: (username: string) => ["p2p", "recipient", username] as const,
   usernameAvailability: (username: string) => ["user", "username", username] as const,
   p2pTransfer: (id: string) => ["p2p", "transfers", id] as const,
+  p2pInvoice: (invoice: string) => ["p2p", "invoice", invoice] as const,
 } as const;

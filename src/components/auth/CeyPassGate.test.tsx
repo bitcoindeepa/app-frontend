@@ -20,10 +20,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 startBackend();
 
 const replaceState = vi.fn();
-let assign: ReturnType<typeof vi.fn>;
+let platform: ReturnType<typeof telegramPlatform>;
 
 function open(url = "/dashboard?tab=wallet") {
-  assign = stubLocation(url).assign;
+  stubLocation(url);
   vi.spyOn(window.history, "replaceState").mockImplementation(replaceState);
   return renderScreen(
     <CeyPassGate>
@@ -63,7 +63,7 @@ beforeEach(() => {
   signOut();
   account();
   backend("GET", "/auth/ceypass", { enabled: true, required: true });
-  setPlatform(telegramPlatform());
+  platform = setPlatform(telegramPlatform());
   act(() => clearCeyPassGate());
   replaceState.mockReset();
 });
@@ -83,9 +83,15 @@ describe("CeyPassGate", () => {
     const { user } = open();
     await user.click(await screen.findByRole("button", { name: "Connect CeyPass" }));
     await waitFor(() =>
-      expect(assign).toHaveBeenCalledWith("https://api.test/auth/ceypass/miniapp-start?t=one-time")
+      expect(platform.openLink).toHaveBeenCalledWith(
+        "https://api.test/auth/ceypass/miniapp-start?t=one-time"
+      )
     );
-    expect(connects[0].body).toEqual({ return_to: "/dashboard?tab=wallet", init_data: INIT_DATA });
+    expect(connects[0].body).toEqual({
+      return_to: "/dashboard?tab=wallet",
+      init_data: INIT_DATA,
+      in_browser: true,
+    });
     expect(screen.queryByText("The wallet")).toBeNull();
   });
 
@@ -192,12 +198,15 @@ describe("CeyPassGate", () => {
     expect(screen.queryByRole("button", { name: "Connect CeyPass" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Use a different CeyPass account" }));
     await waitFor(() =>
-      expect(assign).toHaveBeenCalledWith("https://api.test/auth/ceypass/miniapp-start?t=switch")
+      expect(platform.openLink).toHaveBeenCalledWith(
+        "https://api.test/auth/ceypass/miniapp-start?t=switch"
+      )
     );
     expect(connects[0].body).toEqual({
       return_to: "/dashboard?tab=wallet",
       init_data: INIT_DATA,
       switch_account: true,
+      in_browser: true,
     });
   });
 
@@ -264,23 +273,91 @@ describe("CeyPassGate", () => {
     ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Connect CeyPass" }));
     await waitFor(() =>
-      expect(assign).toHaveBeenCalledWith("https://api.test/auth/ceypass/miniapp-start?t=one-time")
+      expect(platform.openLink).toHaveBeenCalledWith(
+        "https://api.test/auth/ceypass/miniapp-start?t=one-time"
+      )
     );
     expect(connects).toHaveLength(1);
     expect(connects[0].body).toEqual({
       return_to: "/dashboard?tab=wallet",
       init_data: INIT_DATA,
       switch_account: true,
+      in_browser: true,
     });
     expect(screen.queryByText("The wallet")).toBeNull();
   });
 
-  it("back from CeyPass connected: lets them in and drops the parameter", async () => {
+  it("back from CeyPass connected: signs in again, lets them in and drops the parameter", async () => {
+    const logins = backend("POST", "/auth/telegram/miniapp", () =>
+      miniAppLogin({ ceypass: { status: "connected" } })
+    );
     act(() => ceyPassRequired());
     open("/dashboard?tab=wallet&ceypass=connected");
     expect(await screen.findByText("The wallet")).toBeTruthy();
     expect(await screen.findByText("CeyPass connected")).toBeTruthy();
+    expect(logins).toHaveLength(1);
+    expect(logins[0].body).toMatchObject({ initData: INIT_DATA });
     expect(replaceState).toHaveBeenCalledWith(null, "", "/dashboard?tab=wallet");
+  });
+
+  it("connects in the phone's browser (passkeys), and lets them in once they're back", async () => {
+    backend("POST", "/auth/ceypass/connect", {
+      url: "https://api.test/auth/ceypass/miniapp-start?t=one-time&browser=1",
+    });
+    const logins = backend("POST", "/auth/telegram/miniapp", () =>
+      miniAppLogin({ ceypass: { status: "connect_required" } })
+    );
+    act(() => setCeyPassLogin({ status: "connect_required" }));
+    const { user } = open();
+    await user.click(await screen.findByRole("button", { name: "Connect CeyPass" }));
+    expect(
+      await screen.findByText("Finish connecting in your browser, then come back here.")
+    ).toBeTruthy();
+    // The button is ready again: the Mini App stayed open
+    expect(
+      (screen.getByRole("button", { name: "Connect CeyPass" }) as HTMLButtonElement).disabled
+    ).toBe(false);
+
+    // "I've finished" before CeyPass is done: the gate stays
+    await user.click(screen.getByRole("button", { name: "I've finished" }));
+    await waitFor(() => expect(logins).toHaveLength(1));
+    expect(logins[0].body).toMatchObject({ initData: INIT_DATA });
+    expect(screen.getByRole("heading", { name: "Connect CeyPass to continue" })).toBeTruthy();
+    // ...and says so, instead of nothing happening
+    expect((await screen.findByRole("status")).textContent).toContain("Not connected yet");
+
+    // Back in Telegram once it's connected: signed in again, and let in
+    backend("POST", "/auth/telegram/miniapp", () =>
+      miniAppLogin({ ceypass: { status: "connected" } })
+    );
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(await screen.findByText("The wallet")).toBeTruthy();
+    expect(await screen.findByText("CeyPass connected")).toBeTruthy();
+  });
+
+  it("back from CeyPass, but this Telegram account still isn't linked: the gate stays", async () => {
+    backend("POST", "/auth/telegram/miniapp", () =>
+      miniAppLogin({ ceypass: { status: "connect_required", reconnect: true } })
+    );
+    act(() => ceyPassRequired());
+    open("/dashboard?tab=wallet&ceypass=connected");
+    expect(await screen.findByRole("heading", { name: "Connect CeyPass again" })).toBeTruthy();
+    expect(screen.queryByText("CeyPass connected")).toBeNull();
+    expect(screen.queryByText("The wallet")).toBeNull();
+  });
+
+  it("back from CeyPass, the login refused (too old): lets them in as before", async () => {
+    backend(
+      "POST",
+      "/auth/telegram/miniapp",
+      failWith(401, "Please reopen the app", "init_data_expired")
+    );
+    act(() => ceyPassRequired());
+    open("/dashboard?tab=wallet&ceypass=connected");
+    expect(await screen.findByText("The wallet")).toBeTruthy();
+    expect(await screen.findByText("CeyPass connected")).toBeTruthy();
   });
 
   it("back from CeyPass with an error: shows it on the gate", async () => {
@@ -298,6 +375,62 @@ describe("CeyPassGate", () => {
     expect(await screen.findByText("The wallet")).toBeTruthy();
   });
 
+  describe("on the web, once Bitcoin Deepa lost access (revoked on CeyPass)", () => {
+    beforeEach(async () => {
+      setPlatform(webPlatform());
+      await signInWeb();
+      backend(
+        "GET",
+        "/user/me",
+        userMe({ ceypass_link_id: "lnk_abcdefgh12", ceypass_state: "needs_reconnect" })
+      );
+    });
+
+    it("asks them to connect again instead of showing the app, then goes to CeyPass", async () => {
+      const connects = backend("POST", "/auth/ceypass/connect", {
+        url: "https://api.test/auth/ceypass/web-start?t=one-time",
+      });
+      const { user } = open();
+      expect(await screen.findByRole("heading", { name: "Connect CeyPass again" })).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Bitcoin Deepa lost access to your CeyPass account. Connect it again to keep going."
+        )
+      ).toBeTruthy();
+      expect(screen.queryByText("The wallet")).toBeNull();
+      // No bot chat on the web: they may not use Telegram
+      expect(screen.queryByRole("button", { name: "Open the bot chat" })).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Connect CeyPass" }));
+      await waitFor(() =>
+        expect(window.location.assign).toHaveBeenCalledWith(
+          "https://api.test/auth/ceypass/web-start?t=one-time"
+        )
+      );
+      expect(connects[0].body).toEqual({ return_to: "/dashboard?tab=wallet" });
+    });
+
+    it("can log out from there", async () => {
+      const logouts = backend("POST", "/auth/logout", () => new Response(null, { status: 204 }));
+      const { user } = open();
+      await user.click(await screen.findByRole("button", { name: "Log out" }));
+      await waitFor(() => expect(logouts).toHaveLength(1));
+    });
+
+    it("back from CeyPass connected: lets them in and drops the parameter", async () => {
+      backend("GET", "/user/me", userMe({ ceypass_link_id: "lnk_abcdefgh12" }));
+      open("/dashboard?tab=wallet&ceypass=connected");
+      expect(await screen.findByText("The wallet")).toBeTruthy();
+      expect(await screen.findByText("CeyPass connected")).toBeTruthy();
+      expect(replaceState).toHaveBeenCalledWith(null, "", "/dashboard?tab=wallet");
+    });
+
+    it("lets a connected web member in", async () => {
+      backend("GET", "/user/me", userMe({ ceypass_link_id: "lnk_abcdefgh12" }));
+      open();
+      expect(await screen.findByText("The wallet")).toBeTruthy();
+    });
+  });
+
   describe("connect again (Bitcoin Deepa lost access to their CeyPass)", () => {
     it("says so when the login says reconnect", async () => {
       act(() => setCeyPassLogin({ status: "connect_required", reconnect: true }));
@@ -309,6 +442,20 @@ describe("CeyPassGate", () => {
         )
       ).toBeTruthy();
       expect(screen.getByRole("button", { name: "Connect CeyPass" })).toBeTruthy();
+    });
+
+    it("says the Telegram account was removed from their CeyPass", async () => {
+      act(() =>
+        setCeyPassLogin({ status: "connect_required", reconnect: true, reason: "telegram_removed" })
+      );
+      open();
+      expect(await screen.findByRole("heading", { name: "Connect CeyPass again" })).toBeTruthy();
+      expect(
+        screen.getByText(
+          "This Telegram account is no longer on your CeyPass. Connect CeyPass again to add it back and keep going."
+        )
+      ).toBeTruthy();
+      expect(screen.queryByText(/lost access/)).toBeNull();
     });
 
     it("says so after a reload, from the profile", async () => {
@@ -337,6 +484,34 @@ describe("CeyPassGate", () => {
       expect(screen.queryByText("You can still use Bitcoin Deepa in the bot chat")).toBeNull();
       expect(screen.queryByText("The wallet")).toBeNull();
     };
+
+    /** The web: they may not use Telegram, so support is by email, and they can log out */
+    const expectOnHoldOnWeb = async () => {
+      expect(await screen.findByRole("heading", { name: "Your account is on hold" })).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Your CeyPass account is on hold. Email us at help@example.test and we'll help."
+        )
+      ).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Connect CeyPass" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Contact support" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Email support" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Log out" })).toBeTruthy();
+      expect(screen.queryByText("The wallet")).toBeNull();
+    };
+
+    it("on the web, Email support opens their mail app", async () => {
+      setPlatform(webPlatform());
+      await signInWeb();
+      backend(
+        "GET",
+        "/user/me",
+        userMe({ ceypass_link_id: "lnk_abcdefgh12", ceypass_state: "on_hold" })
+      );
+      const { user } = open();
+      await user.click(await screen.findByRole("button", { name: "Email support" }));
+      expect(window.location.assign).toHaveBeenCalledWith("mailto:help@example.test");
+    });
 
     it("from the login: no Connect, their account and support still there", async () => {
       await signInMiniApp();
@@ -373,7 +548,7 @@ describe("CeyPassGate", () => {
       await act(async () => {
         await fetchy.post("/sell/quote", { sats: 1 }).catch(() => {});
       });
-      await expectOnHold();
+      await expectOnHoldOnWeb();
     });
 
     it("Contact support opens the bot chat", async () => {
@@ -466,7 +641,7 @@ describe("CeyPassGate", () => {
         userMe({ ceypass_link_id: "lnk_abcdefgh12", ceypass_state: "on_hold" })
       );
       open();
-      await expectOnHold();
+      await expectOnHoldOnWeb();
     });
   });
 

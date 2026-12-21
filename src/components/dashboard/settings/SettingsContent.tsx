@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import { cn } from "cn";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useAvatarSeed, useUserMe } from "@/hooks/query/useUserMe";
@@ -16,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { useTheme, type ThemePreference } from "@/app/context/theme";
 import { useBalanceVisible } from "@/hooks/useBalanceVisible";
 import { useSession } from "@/hooks/useSession";
+import { signInWithTelegram, TELEGRAM_SIGN_IN_KEY } from "@/hooks/useRegisterUser";
 import { useToast } from "@/components/ui/toast";
 import { useUser } from "@/hooks/useUser";
 import type { User } from "@/lib/types";
@@ -26,7 +28,10 @@ import { PayoutAccountSection } from "./PayoutAccountSection";
 import { PasskeySection } from "./PasskeySection";
 import { NotificationsSection } from "./NotificationsSection";
 import { CeyPassRow } from "./CeyPassRow";
+import { TelegramLinkRow } from "./TelegramLinkRow";
+import { TelegramOffersRows } from "./TelegramOffersRow";
 import { useCeyPassEnabled } from "@/hooks/query/useCeyPass";
+import { analyticsOn, setConsent, useConsent } from "@/lib/analytics";
 
 type KycStatus = NonNullable<User["kycStatus"]>;
 
@@ -156,6 +161,26 @@ function IdentityRow({ onVerify }: { onVerify: () => void }) {
   );
 }
 
+/** Change the analytics choice made in the banner. The loader starts or stops the tools. */
+function AnalyticsRow() {
+  const consent = useConsent();
+  if (!analyticsOn) return null;
+  return (
+    <ListRow
+      icon={<Icon name="globe" className="text-ink2" />}
+      title="Share usage analytics"
+      subtitle="Anonymous, never amounts, accounts or names"
+      after={
+        <Switch
+          label="Share usage analytics"
+          checked={consent === "accepted"}
+          onCheckedChange={(on) => setConsent(on ? "accepted" : "declined")}
+        />
+      }
+    />
+  );
+}
+
 /**
  * Profile & settings, shared by the avatar sheet and the /dashboard/profile
  * page. `onNavigate` runs before leaving for another route (the sheet closes
@@ -169,7 +194,14 @@ export function SettingsContent({
   className?: string;
 }) {
   const router = useRouter();
-  const { kind } = usePlatform();
+  const platform = usePlatform();
+  const { kind, launch } = platform;
+  const initDataRaw = launch?.initDataRaw;
+  // The Mini App's sign-in (useRegisterUser's key, so useAuthGuard sees a refusal)
+  const { mutateAsync: signInAgain } = useMutation({
+    mutationKey: TELEGRAM_SIGN_IN_KEY,
+    mutationFn: signInWithTelegram,
+  });
   // Shown on the web and in the Mini App (it connects in the webview there)
   const ceyPassEnabled = useCeyPassEnabled();
   // Install shows only in a browser that can install (not Telegram, not once installed).
@@ -180,14 +212,43 @@ export function SettingsContent({
   const logOut = (everywhere: boolean) => {
     haptic.impact("medium");
     onNavigate?.();
-    logout(everywhere).catch(() => {
-      haptic.notify("error");
-      toast({
-        type: "error",
-        title: "Couldn't log out",
-        description: "Check your connection and try again. You're still logged in.",
-      });
+    logout(everywhere).then(
+      async () => {
+        // The Mini App ended its own session too: sign in again from this
+        // launch right away (the launch sign-in waits a minute between tries).
+        // Too old (15 min): useAuthGuard says to reopen the app.
+        if (kind !== "telegram" || !initDataRaw) return;
+        const result = await signInAgain(initDataRaw).catch(() => null);
+        if (result && !result.rejected) {
+          haptic.notify("success");
+          toast({ type: "success", title: "Logged out of all other devices" });
+        }
+      },
+      () => {
+        haptic.notify("error");
+        toast({
+          type: "error",
+          title: "Couldn't log out",
+          description: "Check your connection and try again. You're still logged in.",
+        });
+      }
+    );
+  };
+  // Ends sessions they may not mean to: ask first (Telegram's popup in the
+  // Mini App, the confirm sheet on the web)
+  const logOutEverywhere = async () => {
+    haptic.impact("light");
+    const confirmed = await platform.confirm({
+      title: "Log out of all devices?",
+      message:
+        kind === "telegram"
+          ? "This logs you out on every other phone and browser. You stay logged in here."
+          : "This logs you out on every phone and browser, this one too. You'll need to log in again.",
+      confirmText: "Log out everywhere",
+      cancelText: "Cancel",
+      destructive: true,
     });
+    if (confirmed) logOut(true);
   };
   const { preference, setPreference } = useTheme();
   const { visible, toggle } = useBalanceVisible();
@@ -216,12 +277,15 @@ export function SettingsContent({
           <IdentityRow onVerify={() => go("/verification")} />
           <UsernameRow />
           {ceyPassEnabled && <CeyPassRow />}
+          <TelegramLinkRow />
+          <TelegramOffersRows />
           <ListRow
             icon={<Icon name="eye" className="text-ink2" />}
             title="Hide balances"
             subtitle="Mask amounts on screen"
             after={<Switch label="Hide balances" checked={!visible} onCheckedChange={toggle} />}
           />
+          <AnalyticsRow />
         </List>
       </Section>
 
@@ -246,10 +310,14 @@ export function SettingsContent({
           />
         )}
         <ListRow
-          onClick={() => logOut(true)}
+          onClick={() => void logOutEverywhere()}
           icon={<Icon name="logout" className="text-loss" />}
           title={<span className="text-loss">Log out of all devices</span>}
-          subtitle="Ends every session, on every phone and browser"
+          subtitle={
+            kind === "telegram"
+              ? "Ends every session on other phones and browsers"
+              : "Ends every session, on every phone and browser"
+          }
         />
       </List>
     </div>

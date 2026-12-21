@@ -10,12 +10,16 @@ import { buttonVariants } from "@/components/ui/button";
 import { celebrate } from "@/lib/celebrate";
 import { queryKeys } from "@/lib/query-keys";
 import { haptic } from "@/platform";
+import { useSubscriptionCurrent } from "@/hooks/query/useSubscriptionCurrent";
 
 /** When to refetch the plan after landing here, until the webhook has landed. */
 const PLAN_REFRESH_DELAYS_MS = [5_000, 10_000, 20_000, 30_000];
 
 function PlanPaymentSuccess() {
   const queryClient = useQueryClient();
+  // Read here so the refetches below run (only a plan in use is refetched), and
+  // subscription_started is sent when the new plan shows up, not on landing
+  useSubscriptionCurrent();
   useEffect(() => {
     haptic.notify("success");
     void celebrate();

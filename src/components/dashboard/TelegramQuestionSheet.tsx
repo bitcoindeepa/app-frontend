@@ -10,6 +10,7 @@ import {
   useTelegramLinkStartParam,
   useUserMe,
 } from "@/hooks/query/useUserMe";
+import { useCreateWebWallet } from "@/hooks/query/useWallets";
 import { miniAppUrl } from "@/lib/constants";
 import { openMiniApp } from "@/lib/open-mini-app";
 import { haptic, usePlatform } from "@/platform";
@@ -28,11 +29,15 @@ import { telegramStep } from "@/lib/telegram-step";
  * closing this (or "Yes") doesn't lose it; "No" hides both. Showing this
  * marks the member as asked on this device, so the step appears even when
  * they answer here before the wallet's card has loaded, or on another page.
+ * "No" is their choice of a web wallet, so a member without one gets it
+ * right away (`POST /wallets/web`); if that fails, the wallet's "Set up your
+ * wallet" card still offers it.
  */
 export function TelegramQuestionSheet() {
   const platform = usePlatform();
   const { data: me } = useUserMe();
   const answer = useAnswerTelegramQuestion();
+  const createWebWallet = useCreateWebWallet();
   const [dismissed, setDismissed] = useState(false);
   const showing = platform.kind === "web" && me?.telegram_question === "pending";
   const memberId = me?.id;
@@ -73,6 +78,7 @@ export function TelegramQuestionSheet() {
               // Also hides the "Link your Telegram wallet" step on the wallet
               telegramStep.markNo(me.id);
               answer.mutate("no");
+              if (me.wallet_status === "none") createWebWallet.mutate();
             }}
           >
             No

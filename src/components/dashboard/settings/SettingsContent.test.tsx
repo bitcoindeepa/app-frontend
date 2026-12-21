@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
 import { stubLocation } from "@/test/dom";
 import { userMe } from "@/test/fixtures";
-import { setPlatform, telegramPlatform, webPlatform } from "@/test/platform";
+import { INIT_DATA, setPlatform, telegramPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
-import { signInMiniApp, signInWeb, signOut } from "@/test/session";
+import { miniAppLogin, signInMiniApp, signInWeb, signOut } from "@/test/session";
 import { getSessionSnapshot } from "@/lib/auth";
 import { SettingsContent } from "@/components/dashboard/settings/SettingsContent";
 
@@ -62,6 +62,41 @@ afterEach(() => {
 });
 
 describe("SettingsContent", () => {
+  it("web: lets them add a Telegram account they said Not now to on the wallet", async () => {
+    let offered = [
+      { telegram_id: "100000061", username: "kamal_tg" },
+      { telegram_id: "100000062", username: null },
+    ];
+    backend("GET", "/wallets/telegram-offers", () => ({ offers: offered }));
+    const adds = backend("POST", "/wallets/telegram-offers/100000061/add", () => {
+      offered = offered.filter((o) => o.telegram_id !== "100000061");
+      return { added: true };
+    });
+    // Not now on @kamal_tg only, in this browser
+    localStorage.setItem("bd:telegram-offers-dismissed", JSON.stringify(["100000061"]));
+    const { user } = await open();
+
+    const add = await screen.findByRole("button", { name: "Add @kamal_tg as a wallet" });
+    // One still on the wallet's card isn't repeated here
+    expect(screen.queryByRole("button", { name: "Add a Telegram account as a wallet" })).toBeNull();
+
+    await user.click(add);
+    await waitFor(() => expect(adds).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Add @kamal_tg as a wallet" })).toBeNull()
+    );
+  });
+
+  it("Mini App: no Telegram offers here (web only)", async () => {
+    const reads = backend("GET", "/wallets/telegram-offers", { offers: [] });
+    await signOut();
+    setPlatform(telegramPlatform());
+    await signInMiniApp();
+    await open();
+    await screen.findByText("Hide balances");
+    expect(reads).toHaveLength(0);
+  });
+
   it("offers to connect CeyPass", async () => {
     await open();
     expect(await screen.findByText("CeyPass row")).toBeTruthy();
@@ -178,6 +213,29 @@ describe("SettingsContent", () => {
       expect(here).toHaveLength(0);
     });
 
+    it("asks before “Log out of all devices”, and Cancel keeps every session", async () => {
+      const platform = setPlatform(webPlatform());
+      vi.mocked(platform.confirm).mockResolvedValueOnce(false);
+      const everywhere = backend("POST", "/auth/logout-all");
+      const { user } = await open();
+
+      await user.click(screen.getByRole("button", { name: /Log out of all devices/ }));
+
+      await waitFor(() =>
+        expect(platform.confirm).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: "Log out of all devices?",
+            message:
+              "This logs you out on every phone and browser, this one too. You'll need to log in again.",
+            confirmText: "Log out everywhere",
+            destructive: true,
+          })
+        )
+      );
+      expect(everywhere).toHaveLength(0);
+      expect(getSessionSnapshot().status).toBe("authenticated");
+    });
+
     it("says the member is still logged in when the backend doesn't confirm", async () => {
       backend("POST", "/auth/logout-all", failWith(500, "Something went wrong"));
       const { user } = await open();
@@ -194,7 +252,7 @@ describe("SettingsContent", () => {
 
     it("in the Mini App, offers only “Log out of all devices”, and no install", async () => {
       signOut();
-      setPlatform(telegramPlatform());
+      const platform = setPlatform(telegramPlatform());
       await signInMiniApp();
       install.kind = "prompt";
       const everywhere = backend("POST", "/auth/logout-all");
@@ -205,9 +263,51 @@ describe("SettingsContent", () => {
       // CeyPass connects from the Mini App too (in its webview)
       expect(await screen.findByText("CeyPass row")).toBeTruthy();
 
+      expect(screen.getByText("Ends every session on other phones and browsers")).toBeTruthy();
       await user.click(screen.getByRole("button", { name: /Log out of all devices/ }));
+      expect(platform.confirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: "This logs you out on every other phone and browser. You stay logged in here.",
+        })
+      );
       await waitFor(() => expect(everywhere).toHaveLength(1));
       expect(everywhere[0].headers.get("Authorization")).toBe("Bearer session-token");
+    });
+
+    it("in the Mini App, signs in again right after logging out of all devices, and stays", async () => {
+      signOut();
+      setPlatform(telegramPlatform());
+      await signInMiniApp();
+      backend("POST", "/auth/logout-all");
+      const logins = backend("POST", "/auth/telegram/miniapp", () => miniAppLogin());
+      const { user } = await open();
+
+      await user.click(screen.getByRole("button", { name: /Log out of all devices/ }));
+
+      expect(await screen.findByText("Logged out of all other devices")).toBeTruthy();
+      expect(logins).toHaveLength(1);
+      expect(logins[0].body).toMatchObject({ initData: INIT_DATA });
+      expect(getSessionSnapshot().status).toBe("authenticated");
+      expect(router.replace).not.toHaveBeenCalled();
+    });
+
+    it("in the Mini App, a sign-in refused (too old) leaves it to the reopen screen", async () => {
+      signOut();
+      setPlatform(telegramPlatform());
+      await signInMiniApp();
+      backend("POST", "/auth/logout-all");
+      const logins = backend(
+        "POST",
+        "/auth/telegram/miniapp",
+        failWith(401, "Please reopen the app", "init_data_expired")
+      );
+      const { user } = await open();
+
+      await user.click(screen.getByRole("button", { name: /Log out of all devices/ }));
+
+      await waitFor(() => expect(logins).toHaveLength(1));
+      expect(getSessionSnapshot().status).toBe("unauthenticated");
+      expect(screen.queryByText("Logged out of all other devices")).toBeNull();
     });
   });
 });

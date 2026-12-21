@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useSession } from "@/hooks/useSession";
 import { usePlatform } from "@/platform";
-import { refreshPush, syncPush } from "@/lib/push";
+import { dropPushLocally, refreshPush, syncPush } from "@/lib/push";
 
 /**
  * Keeps this device's push subscription on the backend for the signed-in
@@ -20,7 +20,9 @@ export function PushSync() {
     if (status === "authenticated" && sessionKind === "web" && userId) {
       void syncPush(userId);
     } else if (status === "unauthenticated") {
-      void refreshPush();
+      // Signed out (a 401, or logged out from another device): this device
+      // must not keep showing the member's notifications
+      void dropPushLocally().then(refreshPush);
     }
   }, [kind, status, sessionKind, userId]);
 

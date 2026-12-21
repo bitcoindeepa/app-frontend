@@ -7,11 +7,7 @@ import { THEME_BOOT_SCRIPT } from "@/lib/theme-boot";
 import { EARLY_READY_SCRIPT, LAUNCH_REDIRECT_SCRIPT } from "@/lib/launch-redirect";
 import { preconnect } from "react-dom";
 import { API_BASE_URL } from "@/lib/constants";
-import Script from "next/script";
 import { cn } from "cn";
-
-// Google Analytics is opt-in per deployment, so forks don't report to ours.
-const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
 
 // Brand type: Nunito Sans for text, Ubuntu for headings and numbers.
 const nunito = Nunito_Sans({
@@ -90,22 +86,7 @@ export default function RootLayout({
         <meta httpEquiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
         <meta httpEquiv="Pragma" content="no-cache" />
         <meta httpEquiv="Expires" content="0" />
-        {GA_ID && (
-          <>
-            <Script
-              src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`}
-              strategy="afterInteractive"
-            />
-            <Script id="google-analytics" strategy="afterInteractive">
-              {`
-                window.dataLayer = window.dataLayer || [];
-                function gtag(){dataLayer.push(arguments);}
-                gtag('js', new Date());
-                gtag('config', ${JSON.stringify(GA_ID)});
-              `}
-            </Script>
-          </>
-        )}
+        {/* Analytics: GA and the Meta Pixel load only after consent, PostHog is cookieless until then (components/analytics). */}
       </head>
       <body className="bg-background text-foreground min-h-dvh font-sans leading-normal antialiased">
         <PwaSetup />

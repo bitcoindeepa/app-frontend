@@ -165,6 +165,24 @@ describe("push", () => {
     expect(browser.subscribed()).toBeNull();
   });
 
+  it("drops the subscription when signed out another way, and the same member gets it back", async () => {
+    const browser = fakeBrowser({ permission: "granted" });
+    const push = await load();
+    browser.preSubscribe(KEY, push.keyBytes);
+    localStorage.setItem("bitcoin-deepa-push-user", "member-1");
+
+    await push.dropPushLocally();
+    expect(browser.subscribed()).toBeNull();
+    // Kept: signing back in turns push on again without asking
+    expect(localStorage.getItem("bitcoin-deepa-push-user")).toBe("member-1");
+
+    backend("GET", "/push/key", { key: KEY });
+    const registered = backend("POST", "/push", DEVICE);
+    await push.syncPush("member-1");
+    expect(registered).toHaveLength(1);
+    expect(browser.notification.requestPermission).not.toHaveBeenCalled();
+  });
+
   it("does nothing on logout where push isn't available", async () => {
     const push = await load();
     await expect(push.forgetPushOnLogout()).resolves.toBeUndefined();

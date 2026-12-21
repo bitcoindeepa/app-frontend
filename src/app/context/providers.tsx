@@ -14,6 +14,7 @@ import { walletJoinErrorMessage } from "@/lib/auth";
 import { CeyPassGate } from "@/components/auth/CeyPassGate";
 import { Analytics } from "@/components/analytics/Analytics";
 import { useResetOnWalletPick } from "@/hooks/query/useWallets";
+import { PushSync } from "@/components/push/PushSync";
 import ThemeProvider from "./theme";
 
 // Signs the Telegram user in on launch (and after the session ends),
@@ -89,6 +90,8 @@ export default function Providers({ children }: { children: React.ReactNode }) {
           {/* Needs the query client (useSession). */}
           <RegisterUserOnLaunch />
           <WalletPickReset />
+          {/* Web / PWA: this device's push subscription follows the member */}
+          <PushSync />
           <ToastProvider>
             <BotWalletOnLaunch />
             <OfflineBanner />

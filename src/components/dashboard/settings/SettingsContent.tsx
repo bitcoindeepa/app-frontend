@@ -26,6 +26,7 @@ import { Icon } from "./icons";
 import { InstallButton, useInstallKind } from "@/pwa";
 import { PayoutAccountSection } from "./PayoutAccountSection";
 import { PasskeySection } from "./PasskeySection";
+import { NotificationsSection } from "./NotificationsSection";
 import { CeyPassRow } from "./CeyPassRow";
 import { TelegramLinkRow } from "./TelegramLinkRow";
 import { TelegramOffersRows } from "./TelegramOffersRow";
@@ -287,6 +288,8 @@ export function SettingsContent({
           <AnalyticsRow />
         </List>
       </Section>
+
+      <NotificationsSection />
 
       <PasskeySection />
 

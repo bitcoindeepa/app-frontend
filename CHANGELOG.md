@@ -9,6 +9,14 @@ its notes. Keep unreleased work under `## [Unreleased]
 
 ## [Unreleased]
 
+### Added
+
+- **Push notifications (web / installed app), like CeyFi's.** Settings › Notifications turns them on for this device,
+  with switches for buys and sales and for account updates, and a test. Members are told when the sats of a buy or a
+  DCA payment arrive, when a sale is paid out or refunded, on a new identity verification result and when a payout
+  bank account is verified or rejected. On iPhone they work in the Home Screen app (iOS 16.4+). Hidden inside Telegram
+  and when the backend has push off. Needs the backend's push release (`/push`).
+
 ### Changed
 
 - **Change plan without cancelling first.** "Change plan" now opens the plan picker. The member picks a new plan and

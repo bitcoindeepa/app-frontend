@@ -35,6 +35,11 @@ Telegram is gone. **Needs app-backend v3.0.0: deploy the backend first, and see 
 
 ### Changed
 
+- **Reward portfolio performance chart, redesigned.** One rupee axis with Value and Invested; the Bitcoin price line
+  and its second axis are gone. Values and gain/loss read out above the chart (today, or the day under your finger)
+  instead of a tooltip over the lines. Each day is valued at that day's buy price and the line ends today at the
+  current price. Invested is a step line. The range switch shows only once there's more than 3 months of history
+  (#160).
 - A buy's status opens as a sheet with a three-step timeline, sized to its content. Already live as hotfixes (#157,
   #158).
 - The member count comes from the backend instead of MongoDB (#169).
@@ -49,6 +54,8 @@ Telegram is gone. **Needs app-backend v3.0.0: deploy the backend first, and see 
 
 ### Fixed
 
+- The portfolio chart showed real amounts in its axis and tooltip while balances were hidden. They now show `****`
+  and the axis labels are hidden (#160).
 - The Mini App signs in again right after "Log out of all devices" (#183).
 
 ### Security

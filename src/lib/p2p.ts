@@ -78,6 +78,26 @@ export interface DecodedInvoice {
   over_limit: boolean;
 }
 
+/** An invoice that pays into this wallet (POST /p2p/invoice/create) */
+export interface ReceiveInvoice {
+  payment_hash: string;
+  invoice: string;
+  amount: number;
+  memo?: string;
+  expires_at: string;
+}
+
+/** Whether it has been paid (GET /p2p/invoice/:paymentHash) */
+export interface ReceiveStatus {
+  payment_hash: string;
+  status: "pending" | "paid" | "expired";
+  amount: number;
+  expires_at?: string;
+}
+
+/** Between checks while the QR is shown (the bot allows 30 a minute) */
+export const RECEIVE_POLL_MS = 3_000;
+
 /**
  * A pasted or scanned invoice as the bot reads it: no spaces or line breaks,
  * no "lightning:" prefix, lower case

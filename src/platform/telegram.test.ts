@@ -241,6 +241,12 @@ describe("createTelegramPlatform", () => {
       ).not.toThrow();
     });
 
+    it("shares text on its own", async () => {
+      const platform = await telegram();
+      await expect(platform.share({ text: "lnbc1example" })).resolves.toBe("shared");
+      expect(sdk.shareURL).toHaveBeenCalledExactlyOnceWith("lnbc1example");
+    });
+
     it("shares a link through Telegram's share sheet", async () => {
       const platform = await telegram();
       await expect(

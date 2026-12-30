@@ -10,10 +10,13 @@ import { useWalletPick, withWallet } from "@/lib/wallet-pick";
 import {
   looksLikeInvoice,
   p2pPollInterval,
+  RECEIVE_POLL_MS,
   type DecodedInvoice,
   type P2pMe,
   type P2pRecipient,
   type P2pTransfer,
+  type ReceiveInvoice,
+  type ReceiveStatus,
 } from "@/lib/p2p";
 import { useDebounced } from "@/hooks/useDebounced";
 import { normalizeUsername, USERNAME_RE } from "@/lib/username";
@@ -159,6 +162,40 @@ export function usePayInvoice() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.p2pMe });
     },
   });
+}
+
+/** Make an invoice that pays into this tab's wallet. Nothing leaves it, so no passkey. */
+export function useCreateReceiveInvoice() {
+  return useMutation({
+    mutationFn: (input: { amount: number; memo?: string }) =>
+      fetchy.post<ReceiveInvoice>("/p2p/invoice/create", input),
+  });
+}
+
+/** Whether our invoice was paid, asked again until it is paid or expired. */
+export function useReceiveStatus(paymentHash: string | undefined) {
+  const isAuthed = useSession().status === "authenticated";
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: withWallet(queryKeys.p2pReceive(paymentHash ?? "")),
+    queryFn: () => fetchy.get<ReceiveStatus>(`/p2p/invoice/${paymentHash}`),
+    enabled: isAuthed && !!paymentHash,
+    staleTime: 0,
+    // Goes on after a failed check too: the next one may get through
+    refetchInterval: ({ state }) =>
+      state.data && state.data.status !== "pending" ? false : RECEIVE_POLL_MS,
+    retry: false,
+  });
+
+  const paid = query.data?.status === "paid";
+  useEffect(() => {
+    if (!paid) return;
+    void queryClient.invalidateQueries({ queryKey: queryKeys.walletSummary });
+    void queryClient.invalidateQueries({ queryKey: ["bot-transactions"] });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.p2pMe });
+  }, [paid, queryClient]);
+
+  return query;
 }
 
 /**

@@ -98,6 +98,13 @@ describe("share", () => {
     expect(share).toHaveBeenCalledExactlyOnceWith(LINK);
   });
 
+  it("shares text on its own", async () => {
+    const share = vi.fn(async () => {});
+    navigatorHas("share", share);
+    await createWebPlatform().share({ text: "lnbc1example" });
+    expect(share).toHaveBeenCalledExactlyOnceWith({ url: undefined, text: "lnbc1example" });
+  });
+
   it("reports a share sheet the user closed, without copying anything", async () => {
     const writeText = vi.fn(async () => {});
     navigatorHas("clipboard", { writeText });

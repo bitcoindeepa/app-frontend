@@ -10,10 +10,14 @@ import { useWalletPick, withWallet } from "@/lib/wallet-pick";
 import {
   looksLikeInvoice,
   p2pPollInterval,
+  RECEIVE_POLL_CLOSED_MS,
+  RECEIVE_POLL_MS,
   type DecodedInvoice,
   type P2pMe,
   type P2pRecipient,
   type P2pTransfer,
+  type ReceiveInvoice,
+  type ReceiveStatus,
 } from "@/lib/p2p";
 import { useDebounced } from "@/hooks/useDebounced";
 import { normalizeUsername, USERNAME_RE } from "@/lib/username";
@@ -159,6 +163,55 @@ export function usePayInvoice() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.p2pMe });
     },
   });
+}
+
+/** Make an invoice that pays into this tab's wallet. Nothing leaves it, so no passkey. */
+export function useCreateReceiveInvoice() {
+  return useMutation({
+    mutationFn: (input: { amount: number; memo?: string }) =>
+      fetchy.post<ReceiveInvoice>("/p2p/invoice/create", input),
+  });
+}
+
+/**
+ * Whether our invoice was paid, asked again until it is paid or expired:
+ * less often once its sheet is closed, so the balance still catches up.
+ */
+export function useReceiveStatus(invoice: ReceiveInvoice | null, open: boolean) {
+  const paymentHash = invoice?.payment_hash;
+  const isAuthed = useSession().status === "authenticated";
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: withWallet(queryKeys.p2pReceive(paymentHash ?? "")),
+    queryFn: () => fetchy.get<ReceiveStatus>(`/p2p/invoice/${paymentHash}`),
+    enabled: isAuthed && !!paymentHash,
+    staleTime: 0,
+    // Pending until told otherwise, so a failed check stays an error until one gets through
+    initialData: invoice
+      ? { payment_hash: invoice.payment_hash, status: "pending", amount: invoice.amount }
+      : undefined,
+    // Goes on after a failed check too (the next one may get through), but once
+    // the sheet is closed not for another wallet's invoice or one past its expiry
+    refetchInterval: ({ state }) => {
+      if (state.data && state.data.status !== "pending") return false;
+      if (open) return RECEIVE_POLL_MS;
+      const failed = state.status === "error";
+      const notThisWallets = state.error instanceof FetchyError && state.error.status === 404;
+      const pastExpiry = !!invoice && state.errorUpdatedAt >= Date.parse(invoice.expires_at);
+      return failed && (notThisWallets || pastExpiry) ? false : RECEIVE_POLL_CLOSED_MS;
+    },
+    retry: false,
+  });
+
+  const paid = query.data?.status === "paid";
+  useEffect(() => {
+    if (!paid) return;
+    void queryClient.invalidateQueries({ queryKey: queryKeys.walletSummary });
+    void queryClient.invalidateQueries({ queryKey: ["bot-transactions"] });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.p2pMe });
+  }, [paid, queryClient]);
+
+  return query;
 }
 
 /**

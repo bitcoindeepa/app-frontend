@@ -28,11 +28,12 @@ export interface StoryParams {
 }
 
 export interface ShareInput {
-  url: string;
+  url?: string;
+  /** On its own when there is no link (a Lightning invoice) */
   text?: string;
 }
 
-/** "copied" = no share sheet available, the link was copied instead. */
+/** "copied" = no share sheet available, the content was copied instead. */
 export type ShareResult = "shared" | "copied" | "dismissed";
 
 export interface ConfirmOptions {
@@ -63,7 +64,7 @@ export interface Platform {
   /** t.me links — stays inside the Telegram client when possible. */
   openTelegramLink(url: string): void;
   shareStory(mediaUrl: string, params: StoryParams): void;
-  /** Share a link: Telegram's share sheet, the native share sheet, or copy. */
+  /** Share a link or text: Telegram's share sheet, the native share sheet, or copy. */
   share(input: ShareInput): Promise<ShareResult>;
   confirm(options: ConfirmOptions): Promise<boolean>;
   /**

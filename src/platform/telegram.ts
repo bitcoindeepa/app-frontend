@@ -144,11 +144,13 @@ export function createTelegramPlatform(launch: TelegramLaunch | null = readLaunc
       ),
     share: async ({ url, text }) => {
       try {
-        shareURL(url, text);
+        // Its share sheet needs a url: text on its own goes there
+        if (url) shareURL(url, text);
+        else shareURL(text ?? "");
         return "shared";
       } catch {
-        // Share sheet unsupported on this client — copy the link instead.
-        await copyText(text ? `${text}\n${url}` : url);
+        // Share sheet unsupported on this client — copy instead.
+        await copyText([text, url].filter(Boolean).join("\n"));
         return "copied";
       }
     },

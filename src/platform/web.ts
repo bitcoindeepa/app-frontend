@@ -46,7 +46,7 @@ async function shareOrCopy({ url, text }: ShareInput): Promise<ShareResult> {
       // Other failures (e.g. not allowed here) — fall back to copying.
     }
   }
-  await copyText(text ? `${text}\n${url}` : url);
+  await copyText([text, url].filter(Boolean).join("\n"));
   return "copied";
 }
 

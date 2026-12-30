@@ -19,6 +19,7 @@ const sheets = vi.hoisted(() => ({
   openTrade: vi.fn(),
   openSend: vi.fn(),
   openPayInvoice: vi.fn(),
+  openReceive: vi.fn(),
   openAddBank: vi.fn(),
   openCalculator: vi.fn(),
   openSettings: vi.fn(),
@@ -243,7 +244,7 @@ describe("the wallet", () => {
   });
 
   describe("quick actions", () => {
-    it("open the buy, sell, send and pay invoice sheets", async () => {
+    it("open the buy, sell, send, pay invoice and receive sheets", async () => {
       member();
       const { user } = await open();
       const actions = within(screen.getByRole("group", { name: "Quick actions" }));
@@ -252,18 +253,12 @@ describe("the wallet", () => {
       await user.click(actions.getByRole("button", { name: "Sell" }));
       await user.click(actions.getByRole("button", { name: "Send" }));
       await user.click(actions.getByRole("button", { name: "Pay a Lightning invoice" }));
+      await user.click(actions.getByRole("button", { name: "Receive" }));
 
       expect(sheets.openTrade.mock.calls).toEqual([["buy"], ["sell"]]);
       expect(sheets.openSend).toHaveBeenCalledTimes(1);
       expect(sheets.openPayInvoice).toHaveBeenCalledTimes(1);
-    });
-
-    it("show Request as coming soon", async () => {
-      member();
-      await open();
-      expect(
-        (screen.getByRole("button", { name: "Request, coming soon" }) as HTMLButtonElement).disabled
-      ).toBe(true);
+      expect(sheets.openReceive).toHaveBeenCalledTimes(1);
     });
   });
 

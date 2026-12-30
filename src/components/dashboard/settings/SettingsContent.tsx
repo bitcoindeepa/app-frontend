@@ -28,8 +28,7 @@ import { PayoutAccountSection } from "./PayoutAccountSection";
 import { PasskeySection } from "./PasskeySection";
 import { NotificationsSection } from "./NotificationsSection";
 import { CeyPassRow } from "./CeyPassRow";
-import { TelegramLinkRow } from "./TelegramLinkRow";
-import { TelegramOffersRows } from "./TelegramOffersRow";
+import { TelegramRow } from "./TelegramRow";
 import { useCeyPassEnabled } from "@/hooks/query/useCeyPass";
 import { analyticsOn, setConsent, useConsent } from "@/lib/analytics";
 
@@ -277,8 +276,7 @@ export function SettingsContent({
           <IdentityRow onVerify={() => go("/verification")} />
           <UsernameRow />
           {ceyPassEnabled && <CeyPassRow />}
-          <TelegramLinkRow />
-          <TelegramOffersRows />
+          <TelegramRow />
           <ListRow
             icon={<Icon name="eye" className="text-ink2" />}
             title="Hide balances"

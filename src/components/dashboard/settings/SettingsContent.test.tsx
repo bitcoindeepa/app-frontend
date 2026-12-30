@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { stubLocation } from "@/test/dom";
 import { userMe } from "@/test/fixtures";
 import { INIT_DATA, setPlatform, telegramPlatform, webPlatform } from "@/test/platform";
@@ -8,6 +8,7 @@ import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
 import { miniAppLogin, signInMiniApp, signInWeb, signOut } from "@/test/session";
 import { getSessionSnapshot } from "@/lib/auth";
+import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
 import { SettingsContent } from "@/components/dashboard/settings/SettingsContent";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
@@ -62,29 +63,83 @@ afterEach(() => {
 });
 
 describe("SettingsContent", () => {
-  it("web: lets them add a Telegram account they said Not now to on the wallet", async () => {
+  it("web: one Telegram row, with what's to add counted and listed inside", async () => {
     let offered = [
       { telegram_id: "100000061", username: "kamal_tg" },
       { telegram_id: "100000062", username: null },
     ];
-    backend("GET", "/wallets/telegram-offers", () => ({ offers: offered }));
+    let wallets = [{ id: "w1", kind: "telegram", label: "@nimal_tg", selected: true }];
+    backend("GET", "/wallets", () => ({ wallets, selected_wallet_id: "w1" }));
+    backend("GET", "/wallets/telegram-offers", () => ({
+      offers: offered,
+      open_in_telegram: [{ telegram_id: "100000063", username: "savings_tg" }],
+    }));
     const adds = backend("POST", "/wallets/telegram-offers/100000061/add", () => {
-      offered = offered.filter((o) => o.telegram_id !== "100000061");
+      offered = offered.slice(1);
+      wallets = [...wallets, { id: "w2", kind: "telegram", label: "@kamal_tg", selected: false }];
       return { added: true };
     });
-    // Not now on @kamal_tg only, in this browser
+    // Said Not now to on the wallet: still here
     localStorage.setItem("bd:telegram-offers-dismissed", JSON.stringify(["100000061"]));
-    const { user } = await open();
+    const { user } = await open({ profile: userMe({ telegram_id: "777" }) });
 
-    const add = await screen.findByRole("button", { name: "Add @kamal_tg as a wallet" });
-    // One still on the wallet's card isn't repeated here
-    expect(screen.queryByRole("button", { name: "Add a Telegram account as a wallet" })).toBeNull();
+    const row = await screen.findByRole("button", { name: /^Telegram.*3 to add/ });
+    expect(row.textContent).toContain("@nimal_tg");
+    expect(screen.queryByText("@kamal_tg")).toBeNull();
 
-    await user.click(add);
+    await user.click(row);
+    const sheet = within(await screen.findByRole("dialog", { name: "Telegram" }));
+    expect(sheet.getByText("@nimal_tg")).toBeTruthy();
+    expect(sheet.getByRole("button", { name: "Add a Telegram account as a wallet" })).toBeTruthy();
+    // Holds sats: only the Mini App can add it
+    const link = sheet.getByRole("link", { name: "Open Telegram to add @savings_tg" });
+    expect(link.getAttribute("href")).toBe(TELEGRAM_MINI_APP_URL);
+
+    await user.click(sheet.getByRole("button", { name: "Add @kamal_tg as a wallet" }));
     await waitFor(() => expect(adds).toHaveLength(1));
+    // Still listed, as added
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Add @kamal_tg as a wallet" })).toBeNull()
+      expect(sheet.queryByRole("button", { name: "Add @kamal_tg as a wallet" })).toBeNull()
     );
+    await waitFor(() => expect(sheet.getAllByText("Added")).toHaveLength(2));
+  });
+
+  it("web: only one, shown as it is with nothing to open", async () => {
+    backend("GET", "/wallets", { wallets: [], selected_wallet_id: null });
+    backend("GET", "/wallets/telegram-offers", {
+      offers: [{ telegram_id: "100000061", username: "kamal_tg" }],
+      open_in_telegram: [],
+    });
+    await open();
+    expect(await screen.findByRole("button", { name: "Add @kamal_tg as a wallet" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Telegram/ })).toBeNull();
+    // Adding it links Telegram too
+    expect(screen.queryByRole("link", { name: "Link Telegram" })).toBeNull();
+  });
+
+  it("web: no Link while the accounts to add are still loading", async () => {
+    let answer!: () => void;
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    const wallets = backend("GET", "/wallets", { wallets: [], selected_wallet_id: null });
+    const reads = backend("GET", "/wallets/telegram-offers", async () => {
+      await gate;
+      return { offers: [{ telegram_id: "100000061", username: "kamal_tg" }] };
+    });
+    await open();
+    await waitFor(() => expect(wallets.length * reads.length).toBeGreaterThan(0));
+    // Time for the wallets and the profile to show
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(screen.queryByRole("link", { name: "Link Telegram" })).toBeNull();
+    answer();
+    expect(await screen.findByRole("button", { name: "Add @kamal_tg as a wallet" })).toBeTruthy();
+  });
+
+  it("web: nothing to list yet, the row links Telegram directly", async () => {
+    backend("GET", "/wallets", { wallets: [], selected_wallet_id: null });
+    backend("GET", "/wallets/telegram-offers", { offers: [], open_in_telegram: [] });
+    await open();
+    expect(await screen.findByRole("link", { name: "Link Telegram" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Telegram/ })).toBeNull();
   });
 
   it("Mini App: no Telegram offers here (web only)", async () => {

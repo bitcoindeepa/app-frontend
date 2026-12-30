@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/hooks/useSession";
 import { isWalletQuery } from "@/hooks/query/useWallets";
@@ -19,42 +19,70 @@ export interface TelegramOffer {
   telegram_id: string;
   /** Without the @; null when the account has none */
   username: string | null;
+  /** Can't be added from the web (it may hold sats): opening the Mini App from it adds it */
+  inTelegram?: boolean;
+}
+
+interface TelegramOffers {
+  offers: TelegramOffer[];
+  /** Missing from an older backend */
+  open_in_telegram?: TelegramOffer[];
 }
 
 /**
  * Web only: GET /wallets/telegram-offers (worked out live from CeyPass by
- * the backend), split by whether this browser said "Not now" to them.
+ * the backend), all of them (Settings). While one has to be added in Telegram,
+ * coming back to this tab reads the offers and wallets again.
  */
-function useOffersByDismissal(): { open: TelegramOffer[]; dismissed: TelegramOffer[] } {
+export function useAllTelegramOffers(): { offers: TelegramOffer[]; loading: boolean } {
   const web = usePlatform().kind === "web";
+  const queryClient = useQueryClient();
   const isAuthed = useSession().status === "authenticated";
-  const dismissed = useSyncExternalStore(
-    subscribeDismissedOffers,
-    getDismissedOffers,
-    getServerDismissedOffers
-  );
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: queryKeys.telegramOffers,
-    queryFn: () => fetchy.get<{ offers: TelegramOffer[] }>("/wallets/telegram-offers"),
+    queryFn: () => fetchy.get<TelegramOffers>("/wallets/telegram-offers"),
     enabled: web && isAuthed,
     // Not worth an error anywhere: no card
     retry: false,
   });
-  const offers = data?.offers ?? [];
+  const inTelegram = data?.open_in_telegram ?? [];
+  const waiting = web && isAuthed && inTelegram.length > 0;
+
+  useEffect(() => {
+    if (!waiting) return;
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      // focus and visibilitychange both fire: join a read already under way
+      const join = { cancelRefetch: false };
+      void queryClient.invalidateQueries({ queryKey: queryKeys.telegramOffers }, join);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.wallets }, join);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.userMe }, join);
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [waiting, queryClient]);
+
   return {
-    open: offers.filter((offer) => !dismissed.includes(offer.telegram_id)),
-    dismissed: offers.filter((offer) => dismissed.includes(offer.telegram_id)),
+    offers: [
+      ...(data?.offers ?? []),
+      ...inTelegram.map((offer) => ({ ...offer, inTelegram: true })),
+    ],
+    loading: isLoading,
   };
 }
 
 /** The wallet's offer cards: less the ones this browser said "Not now" to */
 export function useTelegramOffers(): TelegramOffer[] {
-  return useOffersByDismissal().open;
-}
-
-/** Settings: the ones this browser said "Not now" to, still on their CeyPass */
-export function useDismissedTelegramOffers(): TelegramOffer[] {
-  return useOffersByDismissal().dismissed;
+  const dismissed = useSyncExternalStore(
+    subscribeDismissedOffers,
+    getDismissedOffers,
+    getServerDismissedOffers
+  );
+  return useAllTelegramOffers().offers.filter((offer) => !dismissed.includes(offer.telegram_id));
 }
 
 /** Why an Add was refused (`offer_not_found`): the backend's words suggest a retry that won't help */

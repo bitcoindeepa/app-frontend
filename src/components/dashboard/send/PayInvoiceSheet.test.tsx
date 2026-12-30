@@ -127,7 +127,9 @@ describe("PayInvoiceSheet", () => {
     ] as const) {
       wallet(setup as never);
       const { user, unmount } = await open();
-      await user.type(field(), INVOICE);
+      // Pasted: typing it key by key takes about a second a case
+      await user.click(field());
+      await user.paste(INVOICE);
       expect(await screen.findByText(reason)).toBeTruthy();
       expect(reviewButton().disabled).toBe(true);
       unmount();

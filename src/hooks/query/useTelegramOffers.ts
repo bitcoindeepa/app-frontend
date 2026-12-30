@@ -31,19 +31,13 @@ interface TelegramOffers {
 
 /**
  * Web only: GET /wallets/telegram-offers (worked out live from CeyPass by
- * the backend), split by whether this browser said "Not now" to them. While
- * one has to be added in Telegram, coming back to this tab reads the offers
- * and wallets again.
+ * the backend), all of them (Settings). While one has to be added in Telegram,
+ * coming back to this tab reads the offers and wallets again.
  */
-function useOffersByDismissal(): { open: TelegramOffer[]; dismissed: TelegramOffer[] } {
+export function useAllTelegramOffers(): TelegramOffer[] {
   const web = usePlatform().kind === "web";
   const queryClient = useQueryClient();
   const isAuthed = useSession().status === "authenticated";
-  const dismissed = useSyncExternalStore(
-    subscribeDismissedOffers,
-    getDismissedOffers,
-    getServerDismissedOffers
-  );
   const { data } = useQuery({
     queryKey: queryKeys.telegramOffers,
     queryFn: () => fetchy.get<TelegramOffers>("/wallets/telegram-offers"),
@@ -70,24 +64,17 @@ function useOffersByDismissal(): { open: TelegramOffer[]; dismissed: TelegramOff
     };
   }, [waiting, queryClient]);
 
-  const offers = [
-    ...(data?.offers ?? []),
-    ...inTelegram.map((offer) => ({ ...offer, inTelegram: true })),
-  ];
-  return {
-    open: offers.filter((offer) => !dismissed.includes(offer.telegram_id)),
-    dismissed: offers.filter((offer) => dismissed.includes(offer.telegram_id)),
-  };
+  return [...(data?.offers ?? []), ...inTelegram.map((offer) => ({ ...offer, inTelegram: true }))];
 }
 
 /** The wallet's offer cards: less the ones this browser said "Not now" to */
 export function useTelegramOffers(): TelegramOffer[] {
-  return useOffersByDismissal().open;
-}
-
-/** Settings: the ones this browser said "Not now" to, still on their CeyPass */
-export function useDismissedTelegramOffers(): TelegramOffer[] {
-  return useOffersByDismissal().dismissed;
+  const dismissed = useSyncExternalStore(
+    subscribeDismissedOffers,
+    getDismissedOffers,
+    getServerDismissedOffers
+  );
+  return useAllTelegramOffers().filter((offer) => !dismissed.includes(offer.telegram_id));
 }
 
 /** Why an Add was refused (`offer_not_found`): the backend's words suggest a retry that won't help */

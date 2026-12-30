@@ -18,10 +18,10 @@ import { haptic, usePlatform } from "@/platform";
 import { TelegramLinkRow } from "./TelegramLinkRow";
 
 /**
- * Web only: everything about Telegram in one row. It opens a sheet with their
- * Telegram wallets, the accounts on their CeyPass still to add (the badge
- * counts them, "Not now" ones too) and Link while they have no Telegram. With
- * nothing to list it's just the Link row.
+ * Web only: everything about Telegram in one row: their Telegram wallets and
+ * the accounts on their CeyPass still to add ("Not now" ones too). One is
+ * shown as it is; several open in a sheet, with a badge counting the ones to
+ * add. With none it's the Link row.
  */
 export function TelegramRow() {
   const web = usePlatform().kind === "web";
@@ -31,8 +31,47 @@ export function TelegramRow() {
   const [open, setOpen] = useState(false);
 
   if (!web) return null;
+  const rows = [
+    ...wallets.map((w) => (
+      <ListRow
+        key={w.id}
+        icon={<TelegramAppIcon size={26} />}
+        title={w.label}
+        subtitle="Telegram wallet"
+        after={<Badge variant="active">Added</Badge>}
+      />
+    )),
+    ...offers.map((offer) => (
+      <ListRow
+        key={offer.telegram_id}
+        icon={<TelegramAppIcon size={26} />}
+        title={offer.username ? offerLabel(offer) : "Telegram account"}
+        subtitle={offer.inTelegram ? "Open Telegram to add this wallet" : "On your CeyPass"}
+        after={
+          offer.inTelegram ? (
+            <OpenTelegramLink offer={offer} size="sm" />
+          ) : (
+            <Button
+              size="sm"
+              loading={add.isPending && add.variables?.telegram_id === offer.telegram_id}
+              disabled={add.isPending}
+              aria-label={`Add ${offerLabel(offer)} as a wallet`}
+              onClick={() => {
+                haptic.impact("light");
+                // Toasts: useAddTelegramOffer
+                add.mutate(offer);
+              }}
+            >
+              Add
+            </Button>
+          )
+        }
+      />
+    )),
+  ];
   // While open it stays: an added offer can go before the wallets are read again
-  if (!open && wallets.length === 0 && offers.length === 0) return <TelegramLinkRow />;
+  if (!open && rows.length === 0) return <TelegramLinkRow />;
+  if (!open && rows.length === 1) return rows[0];
 
   return (
     <>
@@ -53,45 +92,7 @@ export function TelegramRow() {
         }
       />
       <Sheet open={open} onOpenChange={setOpen} title="Telegram">
-        <List className="mx-4 mb-2">
-          {wallets.map((w) => (
-            <ListRow
-              key={w.id}
-              icon={<TelegramAppIcon size={26} />}
-              title={w.label}
-              subtitle="Telegram wallet"
-              after={<Badge variant="active">Added</Badge>}
-            />
-          ))}
-          {offers.map((offer) => (
-            <ListRow
-              key={offer.telegram_id}
-              icon={<TelegramAppIcon size={26} />}
-              title={offer.username ? offerLabel(offer) : "Telegram account"}
-              subtitle={offer.inTelegram ? "Open Telegram to add this wallet" : "On your CeyPass"}
-              after={
-                offer.inTelegram ? (
-                  <OpenTelegramLink offer={offer} size="sm" />
-                ) : (
-                  <Button
-                    size="sm"
-                    loading={add.isPending && add.variables?.telegram_id === offer.telegram_id}
-                    disabled={add.isPending}
-                    aria-label={`Add ${offerLabel(offer)} as a wallet`}
-                    onClick={() => {
-                      haptic.impact("light");
-                      // Toasts: useAddTelegramOffer
-                      add.mutate(offer);
-                    }}
-                  >
-                    Add
-                  </Button>
-                )
-              }
-            />
-          ))}
-          <TelegramLinkRow />
-        </List>
+        <List className="mx-4 mb-2">{rows}</List>
       </Sheet>
     </>
   );

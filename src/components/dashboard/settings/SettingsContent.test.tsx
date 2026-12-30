@@ -104,6 +104,19 @@ describe("SettingsContent", () => {
     await waitFor(() => expect(sheet.getAllByText("Added")).toHaveLength(2));
   });
 
+  it("web: only one, shown as it is with nothing to open", async () => {
+    backend("GET", "/wallets", { wallets: [], selected_wallet_id: null });
+    backend("GET", "/wallets/telegram-offers", {
+      offers: [{ telegram_id: "100000061", username: "kamal_tg" }],
+      open_in_telegram: [],
+    });
+    await open();
+    expect(await screen.findByRole("button", { name: "Add @kamal_tg as a wallet" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Telegram/ })).toBeNull();
+    // Adding it links Telegram too
+    expect(screen.queryByRole("link", { name: "Link Telegram" })).toBeNull();
+  });
+
   it("web: nothing to list yet, the row links Telegram directly", async () => {
     backend("GET", "/wallets", { wallets: [], selected_wallet_id: null });
     backend("GET", "/wallets/telegram-offers", { offers: [], open_in_telegram: [] });

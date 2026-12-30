@@ -214,7 +214,7 @@ function PromptingCover() {
       aria-label="Unlocking Bitcoin Deepa"
       className="bg-background fixed inset-0 z-95 flex items-center justify-center"
     >
-      <div className="relative h-14 w-[200px]">
+      <div className="relative h-[140px] w-[200px]">
         <Logo priority />
       </div>
     </div>

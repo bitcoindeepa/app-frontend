@@ -725,6 +725,32 @@ describe("Telegram accounts found in their CeyPass", () => {
     expect(screen.queryByRole("region", { name: "Add @other_account" })).toBeNull();
   });
 
+  it("one that can only be added in Telegram opens the Mini App, and goes once it's added there", async () => {
+    member();
+    let inTelegram = [OFFER];
+    backend("GET", "/wallets/telegram-offers", () => ({
+      offers: [],
+      open_in_telegram: inTelegram,
+    }));
+    const wallets = backend("GET", "/wallets", { wallets: [], selected_wallet_id: null });
+    await open();
+
+    const card = await screen.findByRole("region", { name: "Add @other_account" });
+    expect(card.textContent).toContain("Open Bitcoin Deepa there as @other_account");
+    expect(within(card).queryByRole("button", { name: "Add" })).toBeNull();
+    const link = within(card).getByRole("link", { name: "Open Telegram to add @other_account" });
+    expect(link.getAttribute("href")).toBe(TELEGRAM_MINI_APP_URL);
+
+    // Added by the Mini App meanwhile: back on this tab, read again
+    inTelegram = [];
+    const before = wallets.length;
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Add @other_account" })).toBeNull()
+    );
+    await waitFor(() => expect(wallets.length).toBeGreaterThan(before));
+  });
+
   it("Mini App: never asked", async () => {
     signOut();
     setPlatform(telegramPlatform());

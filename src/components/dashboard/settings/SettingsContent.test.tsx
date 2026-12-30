@@ -8,6 +8,7 @@ import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
 import { miniAppLogin, signInMiniApp, signInWeb, signOut } from "@/test/session";
 import { getSessionSnapshot } from "@/lib/auth";
+import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
 import { SettingsContent } from "@/components/dashboard/settings/SettingsContent";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
@@ -85,6 +86,19 @@ describe("SettingsContent", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Add @kamal_tg as a wallet" })).toBeNull()
     );
+  });
+
+  it("one that can only be added in Telegram opens the Mini App", async () => {
+    backend("GET", "/wallets/telegram-offers", {
+      offers: [],
+      open_in_telegram: [{ telegram_id: "100000061", username: "kamal_tg" }],
+    });
+    localStorage.setItem("bd:telegram-offers-dismissed", JSON.stringify(["100000061"]));
+    await open();
+
+    const link = await screen.findByRole("link", { name: "Open Telegram to add @kamal_tg" });
+    expect(link.getAttribute("href")).toBe(TELEGRAM_MINI_APP_URL);
+    expect(screen.queryByRole("button", { name: "Add @kamal_tg as a wallet" })).toBeNull();
   });
 
   it("Mini App: no Telegram offers here (web only)", async () => {

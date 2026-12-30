@@ -8,12 +8,14 @@ import {
   useAddTelegramOffer,
   useDismissedTelegramOffers,
 } from "@/hooks/query/useTelegramOffers";
+import { OpenTelegramLink } from "@/components/dashboard/wallet/OpenTelegramLink";
 import { haptic } from "@/platform";
 
 /**
  * Web only: a Telegram account on their CeyPass that they said "Not now" to
  * on the wallet (remembered in this browser only). Here they can still add
- * it; once added it's no longer offered and the row goes away.
+ * it (or open Telegram, for one the web can't add); once added it's no longer
+ * offered and the row goes away.
  */
 export function TelegramOffersRows() {
   const offers = useDismissedTelegramOffers();
@@ -26,21 +28,29 @@ export function TelegramOffersRows() {
         key={offer.telegram_id}
         icon={<TelegramAppIcon size={26} />}
         title={offer.username ? label : "Telegram account"}
-        subtitle="On your CeyPass. Add it as a wallet"
+        subtitle={
+          offer.inTelegram
+            ? "Open Telegram to add this wallet"
+            : "On your CeyPass. Add it as a wallet"
+        }
         after={
-          <Button
-            size="sm"
-            loading={busy}
-            disabled={add.isPending}
-            aria-label={`Add ${label} as a wallet`}
-            onClick={() => {
-              haptic.impact("light");
-              // Toasts: useAddTelegramOffer (this row is gone once it's added)
-              add.mutate(offer);
-            }}
-          >
-            Add
-          </Button>
+          offer.inTelegram ? (
+            <OpenTelegramLink offer={offer} size="sm" />
+          ) : (
+            <Button
+              size="sm"
+              loading={busy}
+              disabled={add.isPending}
+              aria-label={`Add ${label} as a wallet`}
+              onClick={() => {
+                haptic.impact("light");
+                // Toasts: useAddTelegramOffer (this row is gone once it's added)
+                add.mutate(offer);
+              }}
+            >
+              Add
+            </Button>
+          )
         }
       />
     );

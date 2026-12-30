@@ -11,12 +11,13 @@ import {
 } from "@/hooks/query/useTelegramOffers";
 import { dismissOffer } from "@/lib/telegram-offer-dismissals";
 import { haptic } from "@/platform";
+import { OpenTelegramLink } from "./OpenTelegramLink";
 
 /**
  * Web: "We found @name in your CeyPass. Add it to Bitcoin Deepa as a
  * wallet?" One card per Telegram account their CeyPass shares that could
  * become a wallet. Nothing is added until they tap Add; "Not now" hides it in
- * this browser.
+ * this browser. One that can't be added from the web gets "Open Telegram".
  */
 export function TelegramOfferCards() {
   const offers = useTelegramOffers();
@@ -44,7 +45,9 @@ function TelegramOfferCard({ offer }: { offer: TelegramOffer }) {
             Add {label} as a wallet?
           </h2>
           <p className="text-ink2 text-[14px] leading-5">
-            We found {label} in your CeyPass. Add it to Bitcoin Deepa to use its wallet here too.
+            {offer.inTelegram
+              ? `This one can only be added from Telegram. Open Bitcoin Deepa there as ${offer.username ? label : "that account"} to add it.`
+              : `We found ${label} in your CeyPass. Add it to Bitcoin Deepa to use its wallet here too.`}
           </p>
         </div>
       </div>
@@ -59,16 +62,20 @@ function TelegramOfferCard({ offer }: { offer: TelegramOffer }) {
         >
           Not now
         </Button>
-        <Button
-          loading={busy}
-          onClick={() => {
-            haptic.impact("light");
-            // Toasts: useAddTelegramOffer (this card is gone once it's added)
-            add.mutate(offer);
-          }}
-        >
-          Add
-        </Button>
+        {offer.inTelegram ? (
+          <OpenTelegramLink offer={offer} />
+        ) : (
+          <Button
+            loading={busy}
+            onClick={() => {
+              haptic.impact("light");
+              // Toasts: useAddTelegramOffer (this card is gone once it's added)
+              add.mutate(offer);
+            }}
+          >
+            Add
+          </Button>
+        )}
       </div>
     </Card>
   );

@@ -30,6 +30,7 @@ Telegram is gone. **Needs app-backend v3.0.0: deploy the backend first, and see 
   Hidden inside Telegram and when the backend has push off (#177).
 - **Analytics consent banner**, with Google Analytics 4, PostHog and the Meta Pixel. Each is off while its variable is
   unset (#176).
+- Settings › Account shows the member's email, read from CeyPass (#192).
 - One-time buys show in Activity as "Confirming" until PayHere confirms them. Already live as a hotfix (#156).
 - `NEXT_PUBLIC_DISABLE_SELL` pauses selling with a toast. Already live as a hotfix (#173).
 

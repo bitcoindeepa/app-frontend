@@ -61,6 +61,7 @@ describe("PasskeyLock", () => {
       renderScreen(<PasskeyLock />);
 
       expect(screen.getByRole("dialog", { name: "Unlocking Bitcoin Deepa" })).toBeTruthy();
+      expect(screen.getByRole("img", { name: "Bitcoin Deepa" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Unlock with passkey" })).toBeNull();
       await waitFor(() => expect(authenticate).toHaveBeenCalledTimes(1));
     });

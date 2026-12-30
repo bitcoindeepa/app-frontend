@@ -190,13 +190,16 @@ export function useReceiveStatus(invoice: ReceiveInvoice | null, open: boolean) 
     initialData: invoice
       ? { payment_hash: invoice.payment_hash, status: "pending", amount: invoice.amount }
       : undefined,
-    // Goes on after a failed check too: the next one may get through
-    refetchInterval: ({ state }) =>
-      state.data && state.data.status !== "pending"
-        ? false
-        : open
-          ? RECEIVE_POLL_MS
-          : RECEIVE_POLL_CLOSED_MS,
+    // Goes on after a failed check too (the next one may get through), but once
+    // the sheet is closed not for another wallet's invoice or one past its expiry
+    refetchInterval: ({ state }) => {
+      if (state.data && state.data.status !== "pending") return false;
+      if (open) return RECEIVE_POLL_MS;
+      const failed = state.status === "error";
+      const notThisWallets = state.error instanceof FetchyError && state.error.status === 404;
+      const pastExpiry = !!invoice && state.errorUpdatedAt >= Date.parse(invoice.expires_at);
+      return failed && (notThisWallets || pastExpiry) ? false : RECEIVE_POLL_CLOSED_MS;
+    },
     retry: false,
   });
 

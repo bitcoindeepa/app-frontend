@@ -227,6 +227,39 @@ describe("ReceiveSheet", () => {
     }
   });
 
+  it.each([
+    ["the wallet was switched", 404, 3_000_000],
+    ["it expired and checks fail", 503, 40_000],
+  ])("stops checking a closed sheet's invoice once %s", async (_, code, lifetime) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      wallet();
+      backend("POST", "/p2p/invoice/create", () =>
+        Response.json({ ...created(), expires_at: new Date(Date.now() + lifetime).toISOString() })
+      );
+      let down = false;
+      const checks = backend("GET", `/p2p/invoice/${HASH}`, () =>
+        down ? Response.json({ message: "No" }, { status: code }) : Response.json(status("pending"))
+      );
+      const { user, rerender } = await open();
+      await create(user);
+      await waitFor(() => expect(checks).toHaveLength(1));
+
+      rerender(<ReceiveSheet open={false} onOpenChange={vi.fn()} />);
+      down = true;
+      await vi.advanceTimersByTimeAsync(31_000);
+      await waitFor(() => expect(checks).toHaveLength(2));
+      await vi.advanceTimersByTimeAsync(31_000);
+      // A failure before the expiry is tried again, one after it isn't
+      const last = code === 404 ? 2 : 3;
+      await waitFor(() => expect(checks).toHaveLength(last));
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(checks).toHaveLength(last);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("names the wallet the sats go to when there are several", async () => {
     wallet();
     backend("GET", "/wallets", {

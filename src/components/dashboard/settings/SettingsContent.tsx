@@ -135,6 +135,15 @@ function UsernameRow() {
   );
 }
 
+/** Their verified email on CeyPass, where it's changed (Manage). Hidden when there's none to show. */
+function EmailRow() {
+  const email = useUserMe().data?.email;
+  if (!email) return null;
+  return (
+    <ListRow icon={<Icon name="mail" className="text-ink2" />} title="Email" subtitle={email} />
+  );
+}
+
 function IdentityRow({ onVerify }: { onVerify: () => void }) {
   const { kycStatus } = useUser();
   const status = kycStatus ?? "NOT_STARTED";
@@ -275,6 +284,7 @@ export function SettingsContent({
         <List>
           <IdentityRow onVerify={() => go("/verification")} />
           <UsernameRow />
+          <EmailRow />
           {ceyPassEnabled && <CeyPassRow />}
           <TelegramRow />
           <ListRow

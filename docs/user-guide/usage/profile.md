@@ -1,6 +1,6 @@
 # Profile & settings
 
-**Profile & settings** holds your picture, username, verification status, app lock, bank account and personal details.
+**Profile & settings** holds your picture, username, email, verification status, app lock and bank account.
 
 To open it, tap your picture at the top right of any tab.
 
@@ -28,6 +28,7 @@ Choose **Auto** (follows your device), **Light** or **Dark**.
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Identity**              | Your verification status. Tap **Verify** or **Continue** to start or finish. See [Verify your identity](../setup/verify-your-identity.md). |
 | **BitcoinDeepa username** | Tap **Set up** to claim one, or the copy button to copy yours. See [Set up your username](../setup/set-up-your-username.md).               |
+| **Email**                 | The email on your CeyPass account. To change it, tap **Manage** in the CeyPass row.                                                        |
 | **Hide balances**         | Masks amounts on screen everywhere in the app. Same as the eye icon.                                                                       |
 
 ## App lock
@@ -42,12 +43,6 @@ The bank account your rupees are paid into when you [sell sats](sell-sats.md), w
 - To change it, remove it with the bin icon, then add the new one.
 
 See [Add a bank account](../setup/add-a-bank-account.md) for the full steps. You need to be verified before you can add one.
-
-## Personal details
-
-Your **Name**, **Email**, **Phone** and **City**, as you entered them for verification.
-
-If these are empty, tap **Complete your profile** to fill them in.
 
 ## Install the app
 

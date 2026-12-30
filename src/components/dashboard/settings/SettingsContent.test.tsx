@@ -206,6 +206,23 @@ describe("SettingsContent", () => {
       expect(screen.queryByRole("button", { name: "Set up" })).toBeNull();
     });
 
+    it.each([
+      ["web", webPlatform, signInWeb],
+      ["Telegram", telegramPlatform, signInMiniApp],
+    ] as const)("shows their email (%s)", async (_, platform, signIn) => {
+      signOut();
+      setPlatform(platform());
+      await signIn();
+      await open();
+      expect(screen.getByText("Email")).toBeTruthy();
+      expect(screen.getByText("nimal@example.com")).toBeTruthy();
+    });
+
+    it("has no email row when there's no email to show", async () => {
+      await open({ profile: userMe({ email: null }) });
+      expect(screen.queryByText("Email")).toBeNull();
+    });
+
     it("opens the picture picker", async () => {
       const { user } = await open();
       await user.click(screen.getByRole("button", { name: "Change profile picture" }));

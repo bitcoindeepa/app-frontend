@@ -84,7 +84,7 @@ through PayHere in LKR. Everything else (accounts, plans, wallet, KYC) lives in
 - <img width="20" height="20" alt=""
   src="https://raw.githubusercontent.com/bitcoindeepa/app-frontend/main/.github/assets/readme/icon-profile.svg">
   **Profile and settings**
-  (`/dashboard/profile`): avatar, username, personal details, payout bank account, light or dark theme, and
+  (`/dashboard/profile`): avatar, username, email, payout bank account, light or dark theme, and
   log out of all devices.
 
 ## User guide

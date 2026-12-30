@@ -728,7 +728,7 @@ describe("Telegram accounts found in their CeyPass", () => {
   it("one that can only be added in Telegram opens the Mini App, and goes once it's added there", async () => {
     member();
     let inTelegram = [OFFER];
-    backend("GET", "/wallets/telegram-offers", () => ({
+    const reads = backend("GET", "/wallets/telegram-offers", () => ({
       offers: [],
       open_in_telegram: inTelegram,
     }));
@@ -744,11 +744,17 @@ describe("Telegram accounts found in their CeyPass", () => {
     // Added by the Mini App meanwhile: back on this tab, read again
     inTelegram = [];
     const before = wallets.length;
-    act(() => void window.dispatchEvent(new Event("focus")));
+    const readsBefore = reads.length;
+    act(() => {
+      // A browser fires both
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+    });
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "Add @other_account" })).toBeNull()
     );
     await waitFor(() => expect(wallets.length).toBeGreaterThan(before));
+    expect(reads).toHaveLength(readsBefore + 1);
   });
 
   it("Mini App: never asked", async () => {

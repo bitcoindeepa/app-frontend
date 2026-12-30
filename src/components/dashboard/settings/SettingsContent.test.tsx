@@ -117,6 +117,23 @@ describe("SettingsContent", () => {
     expect(screen.queryByRole("link", { name: "Link Telegram" })).toBeNull();
   });
 
+  it("web: no Link while the accounts to add are still loading", async () => {
+    let answer!: () => void;
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    const wallets = backend("GET", "/wallets", { wallets: [], selected_wallet_id: null });
+    const reads = backend("GET", "/wallets/telegram-offers", async () => {
+      await gate;
+      return { offers: [{ telegram_id: "100000061", username: "kamal_tg" }] };
+    });
+    await open();
+    await waitFor(() => expect(wallets.length * reads.length).toBeGreaterThan(0));
+    // Time for the wallets and the profile to show
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(screen.queryByRole("link", { name: "Link Telegram" })).toBeNull();
+    answer();
+    expect(await screen.findByRole("button", { name: "Add @kamal_tg as a wallet" })).toBeTruthy();
+  });
+
   it("web: nothing to list yet, the row links Telegram directly", async () => {
     backend("GET", "/wallets", { wallets: [], selected_wallet_id: null });
     backend("GET", "/wallets/telegram-offers", { offers: [], open_in_telegram: [] });

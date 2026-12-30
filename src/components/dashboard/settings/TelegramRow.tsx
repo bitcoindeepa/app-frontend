@@ -13,7 +13,7 @@ import {
   useAddTelegramOffer,
   useAllTelegramOffers,
 } from "@/hooks/query/useTelegramOffers";
-import { useWalletList } from "@/hooks/query/useWallets";
+import { useWallets } from "@/hooks/query/useWallets";
 import { haptic, usePlatform } from "@/platform";
 import { TelegramLinkRow } from "./TelegramLinkRow";
 
@@ -25,8 +25,9 @@ import { TelegramLinkRow } from "./TelegramLinkRow";
  */
 export function TelegramRow() {
   const web = usePlatform().kind === "web";
-  const wallets = useWalletList().filter((w) => w.kind === "telegram");
-  const offers = useAllTelegramOffers();
+  const { data: walletList, isLoading: walletsLoading } = useWallets();
+  const wallets = (walletList?.wallets ?? []).filter((w) => w.kind === "telegram");
+  const { offers, loading: offersLoading } = useAllTelegramOffers();
   const add = useAddTelegramOffer();
   const [open, setOpen] = useState(false);
 
@@ -70,7 +71,10 @@ export function TelegramRow() {
     )),
   ];
   // While open it stays: an added offer can go before the wallets are read again
-  if (!open && rows.length === 0) return <TelegramLinkRow />;
+  if (!open && rows.length === 0) {
+    // Not Link until both are read: it could turn into Add under their finger
+    return walletsLoading || offersLoading ? null : <TelegramLinkRow />;
+  }
   if (!open && rows.length === 1) return rows[0];
 
   return (

@@ -34,11 +34,11 @@ interface TelegramOffers {
  * the backend), all of them (Settings). While one has to be added in Telegram,
  * coming back to this tab reads the offers and wallets again.
  */
-export function useAllTelegramOffers(): TelegramOffer[] {
+export function useAllTelegramOffers(): { offers: TelegramOffer[]; loading: boolean } {
   const web = usePlatform().kind === "web";
   const queryClient = useQueryClient();
   const isAuthed = useSession().status === "authenticated";
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: queryKeys.telegramOffers,
     queryFn: () => fetchy.get<TelegramOffers>("/wallets/telegram-offers"),
     enabled: web && isAuthed,
@@ -52,9 +52,11 @@ export function useAllTelegramOffers(): TelegramOffer[] {
     if (!waiting) return;
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
-      void queryClient.invalidateQueries({ queryKey: queryKeys.telegramOffers });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.wallets });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.userMe });
+      // focus and visibilitychange both fire: join a read already under way
+      const join = { cancelRefetch: false };
+      void queryClient.invalidateQueries({ queryKey: queryKeys.telegramOffers }, join);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.wallets }, join);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.userMe }, join);
     };
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
@@ -64,7 +66,13 @@ export function useAllTelegramOffers(): TelegramOffer[] {
     };
   }, [waiting, queryClient]);
 
-  return [...(data?.offers ?? []), ...inTelegram.map((offer) => ({ ...offer, inTelegram: true }))];
+  return {
+    offers: [
+      ...(data?.offers ?? []),
+      ...inTelegram.map((offer) => ({ ...offer, inTelegram: true })),
+    ],
+    loading: isLoading,
+  };
 }
 
 /** The wallet's offer cards: less the ones this browser said "Not now" to */
@@ -74,7 +82,7 @@ export function useTelegramOffers(): TelegramOffer[] {
     getDismissedOffers,
     getServerDismissedOffers
   );
-  return useAllTelegramOffers().filter((offer) => !dismissed.includes(offer.telegram_id));
+  return useAllTelegramOffers().offers.filter((offer) => !dismissed.includes(offer.telegram_id));
 }
 
 /** Why an Add was refused (`offer_not_found`): the backend's words suggest a retry that won't help */

@@ -32,16 +32,15 @@ export function ThemeToggle({ className }: { className?: string }) {
  * a soft, slowly pulsing warm glow behind it. The
  * same size on the start screen and the sign-in/welcome screens, so it
  * doesn't jump when the content arrives; `loading` makes the glow pulse.
- * The passkey cover shows it smaller (`className`).
  */
-export function LogoStage({ loading, className }: { loading?: boolean; className?: string }) {
+export function LogoStage({ loading }: { loading?: boolean }) {
   const offset = useDrawOffset();
   return (
     <div
       data-loading={loading || undefined}
       data-drawn={offset === null || undefined}
       style={{ "--yaka-t0": `${offset ?? 0}s` } as React.CSSProperties}
-      className={cn("relative h-[220px] w-full max-w-[320px]", className)}
+      className="relative h-[220px] w-full max-w-[320px]"
     >
       <div aria-hidden className="logo-glow" />
       <div className="logo-float absolute inset-0">

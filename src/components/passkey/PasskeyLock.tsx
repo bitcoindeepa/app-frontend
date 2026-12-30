@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { LogoStage } from "@/components/auth/LandingShell";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
 import { useToast } from "@/components/ui/toast";
@@ -206,7 +205,7 @@ export function PasskeyLock() {
   );
 }
 
-/** Behind the browser's automatic passkey prompt: only the animated logo */
+/** Behind the browser's automatic passkey prompt: only the logo */
 function PromptingCover() {
   return (
     <div
@@ -215,7 +214,9 @@ function PromptingCover() {
       aria-label="Unlocking Bitcoin Deepa"
       className="bg-background fixed inset-0 z-95 flex items-center justify-center"
     >
-      <LogoStage loading className="h-[140px] max-w-[204px]" />
+      <div className="relative h-[140px] w-[200px]">
+        <Logo priority />
+      </div>
     </div>
   );
 }

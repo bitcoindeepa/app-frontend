@@ -112,8 +112,8 @@ bun dev                      # http://localhost:3347
 - **In the browser:** "Sign in with CeyPass" redirects to the backend, which sets the session cookie (or sign in
   with a passkey; there's no Telegram sign-in on the web). Across two
   sites in dev, the backend needs `APP_COOKIE_SAME_SITE=none`, and Safari still blocks it, so test in Chrome.
-- **Before a PR:** `bun run lint`, `bunx tsc --noEmit`, `bunx prettier --check .` and `bun run build`. CI runs
-  all four. There is no test suite.
+- **Before a PR:** `bun run lint`, `bunx tsc --noEmit`, `bunx prettier --check .`, `bun run test` and `bun run build`.
+  CI runs all five.
 - **Never put a secret in a `NEXT_PUBLIC_` variable.** Those are baked into the browser bundle at build time.
 
 <details>
@@ -121,16 +121,20 @@ bun dev                      # http://localhost:3347
 
 <br>
 
-| Variable                            | What it does                                                                                                                                                                                      |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_API_BASE_URL`          | Base URL of app-backend; the backend's `APP_URL` must be this app's origin                                                                                                                        |
-| `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | Bot that hosts the Mini App, for t.me links and invites; defaults to `BitcoinDeepaBot`                                                                                                            |
-| `NEXT_PUBLIC_GA_MEASUREMENT_ID`     | Google Analytics 4 measurement ID; loads only after the member accepts the banner                                                                                                                 |
-| `NEXT_PUBLIC_POSTHOG_KEY`           | PostHog project token (`phc_…`); cookieless until the member accepts the banner. Needs **Cookieless tracking** on in the PostHog project, or events from members who haven't accepted are dropped |
-| `NEXT_PUBLIC_POSTHOG_HOST`          | PostHog host; defaults to `https://us.i.posthog.com` (US Cloud)                                                                                                                                   |
-| `NEXT_PUBLIC_META_PIXEL_ID`         | Meta Pixel id; loads only after the member accepts, and never inside Telegram                                                                                                                     |
-| `MONGODB_URI`                       | Server-only. MongoDB for `/api/user` (abandoned: unused, kept for now)                                                                                                                            |
-| `VERCEL_GIT_COMMIT_SHA` and friends | Set by the host. Stamps the service worker with the commit; falls back to a timestamp                                                                                                             |
+| Variable                                  | What it does                                                                                                                                                                                      |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_API_BASE_URL`                | Base URL of app-backend; the backend's `APP_URL` must be this app's origin                                                                                                                        |
+| `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`       | Bot that hosts the Mini App, for t.me links and invites; defaults to `BitcoinDeepaBot`                                                                                                            |
+| `NEXT_PUBLIC_TELEGRAM_MINI_APP_DEEP_LINK` | Optional `tg://` link that opens the Mini App; defaults to the bot's named Mini App                                                                                                               |
+| `NEXT_PUBLIC_TELEGRAM_MINI_APP_URL`       | The same as an `https://t.me/` link                                                                                                                                                               |
+| `NEXT_PUBLIC_SUPPORT_EMAIL`               | Support's email, shown on the web; empty shows none                                                                                                                                               |
+| `NEXT_PUBLIC_DISABLE_SELL`                | `true` or `1` pauses selling with a toast. Build-time: redeploy after changing                                                                                                                    |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID`           | Google Analytics 4 measurement ID; loads only after the member accepts the banner                                                                                                                 |
+| `NEXT_PUBLIC_POSTHOG_KEY`                 | PostHog project token (`phc_…`); cookieless until the member accepts the banner. Needs **Cookieless tracking** on in the PostHog project, or events from members who haven't accepted are dropped |
+| `NEXT_PUBLIC_POSTHOG_HOST`                | PostHog host; defaults to `https://us.i.posthog.com` (US Cloud)                                                                                                                                   |
+| `NEXT_PUBLIC_META_PIXEL_ID`               | Meta Pixel id; loads only after the member accepts, and never inside Telegram                                                                                                                     |
+| `MONGODB_URI`                             | Server-only. MongoDB for `/api/user` (abandoned: unused, kept for now)                                                                                                                            |
+| `VERCEL_GIT_COMMIT_SHA` and friends       | Set by the host. Stamps the service worker with the commit; falls back to a timestamp                                                                                                             |
 
 The build checks `RAILWAY_GIT_COMMIT_SHA`, `GITHUB_SHA`, `VERCEL_GIT_COMMIT_SHA`, `CF_PAGES_COMMIT_SHA` and
 `SOURCE_COMMIT`, in that order.
@@ -167,7 +171,9 @@ src/
 - **API calls.** Everything goes through `fetchy` (`src/lib/fetchy.ts`), which talks to the backend directly and
   attaches the session. TanStack Query owns caching; `/api/user` is the only Next API route.
 - **Payments.** Plans and one-time buys redirect to PayHere and come back to `/payment/success` or
-  `/payment/cancel`.
+  `/payment/cancel`, where a one-time buy follows its order until the sats arrive. Until PayHere confirms it,
+  the buy shows in Activity as "Confirming" (the backend's `PENDING_BUY` history items), and the purchase
+  replaces that row once it lands. Inside the app a buy's status opens as a sheet over the current screen.
 - **PWA.** The service worker is built from `src/sw.template.js` into `public/sw.js` (don't edit that one). It
   caches only hashed static assets and icons, never HTML, API calls or user data.
 - **Mobile first.** A single `max-w-md` column with bottom navigation (Wallet, Activity, Plans, News), expanded

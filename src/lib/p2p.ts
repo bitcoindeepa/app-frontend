@@ -95,8 +95,12 @@ export interface ReceiveStatus {
   expires_at?: string;
 }
 
-/** Between checks while the QR is shown (the bot allows 30 a minute) */
+/**
+ * Between payment checks: while the QR is shown, and once its sheet is closed.
+ * The bot allows 30 a minute, shared with a send's checks.
+ */
 export const RECEIVE_POLL_MS = 3_000;
+export const RECEIVE_POLL_CLOSED_MS = 30_000;
 
 /**
  * A pasted or scanned invoice as the bot reads it: no spaces or line breaks,

@@ -8,6 +8,7 @@ import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
 import { signInMiniApp, signInWeb, signOut } from "@/test/session";
 import type { ReceiveInvoice, ReceiveStatus } from "@/lib/p2p";
+import { celebrate } from "@/lib/celebrate";
 import ReceiveSheet from "@/components/dashboard/receive/ReceiveSheet";
 
 vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
@@ -24,7 +25,7 @@ const created = (): ReceiveInvoice => ({
   invoice: INVOICE,
   amount: 21_000,
   memo: "Lunch",
-  expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+  expires_at: new Date(Date.now() + 3_000_000).toISOString(),
 });
 const status = (s: ReceiveStatus["status"]): ReceiveStatus => ({
   payment_hash: HASH,
@@ -59,6 +60,7 @@ async function create(user: User) {
 }
 
 beforeEach(async () => {
+  vi.mocked(celebrate).mockClear();
   signOut();
   setPlatform(webPlatform());
   stubLocation("/dashboard");
@@ -159,13 +161,96 @@ describe("ReceiveSheet", () => {
   });
 
   it("offers a new invoice when this one expired, keeping the amount", async () => {
-    wallet();
+    const { creates } = wallet();
     backend("GET", `/p2p/invoice/${HASH}`, status("expired"));
     const { user } = await open();
     await create(user);
     expect(await screen.findByText("This invoice has expired")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Make a new invoice" }));
-    expect(createButton().disabled).toBe(false);
+    expect((screen.getByLabelText("You receive") as HTMLInputElement).value).toBe("21,000");
+    await user.click(createButton());
+    await waitFor(() => expect(creates).toHaveLength(2));
+    expect(creates[1].body).toEqual({ amount: 21_000 });
+  });
+
+  it("takes the QR code away once time is up and checks fail, but goes on checking", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      wallet();
+      backend("POST", "/p2p/invoice/create", () =>
+        Response.json({ ...created(), expires_at: new Date(Date.now() + 10_000).toISOString() })
+      );
+      let down = true;
+      backend("GET", `/p2p/invoice/${HASH}`, () =>
+        down ? Response.json({ message: "Down" }, { status: 503 }) : Response.json(status("paid"))
+      );
+      const { user } = await open();
+      await create(user);
+      await qr();
+      await vi.advanceTimersByTimeAsync(12_000);
+
+      expect(await screen.findByText("Time is up for this invoice")).toBeTruthy();
+      expect(screen.queryByRole("img", { name: "Lightning invoice QR code" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Share invoice" })).toBeNull();
+
+      down = false;
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(await screen.findByRole("dialog", { name: "Received" })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads the balance again when it's paid after the sheet is closed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      wallet();
+      const summaries = backend("GET", "/transaction/dca-summary", walletSummary());
+      let now: ReceiveStatus["status"] = "pending";
+      const checks = backend("GET", `/p2p/invoice/${HASH}`, () => Response.json(status(now)));
+      const { user, rerender } = await open();
+      await create(user);
+      await waitFor(() => expect(checks).toHaveLength(1));
+      const before = summaries.length;
+
+      rerender(<ReceiveSheet open={false} onOpenChange={vi.fn()} />);
+      now = "paid";
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(checks).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      await waitFor(() => expect(checks).toHaveLength(2));
+      await waitFor(() => expect(summaries.length).toBe(before + 1));
+      expect(celebrate).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("names the wallet the sats go to when there are several", async () => {
+    wallet();
+    backend("GET", "/wallets", {
+      wallets: [
+        { id: "w_tg", kind: "telegram", label: "@main_account", selected: true },
+        { id: "w_web", kind: "web", label: "Web wallet", selected: false },
+      ],
+      selected_wallet_id: "w_tg",
+    });
+    await open();
+    expect(await screen.findByText("Sats go to")).toBeTruthy();
+    expect(screen.getByText("@main_account")).toBeTruthy();
+  });
+
+  it("shows hours for a long invoice, and keeps the note short enough for one", async () => {
+    wallet();
+    backend("POST", "/p2p/invoice/create", () =>
+      Response.json({ ...created(), expires_at: new Date(Date.now() + 86_000_000).toISOString() })
+    );
+    backend("GET", `/p2p/invoice/${HASH}`, status("pending"));
+    const { user } = await open();
+    expect((screen.getByLabelText(/^Note/) as HTMLInputElement).maxLength).toBe(100);
+    await create(user);
+    expect((await screen.findByText(/Waiting for payment/)).textContent).toMatch(/23h 5\dm left/);
   });
 
   it("says why an invoice couldn't be made", async () => {

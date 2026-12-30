@@ -10,6 +10,7 @@ import { useWalletPick, withWallet } from "@/lib/wallet-pick";
 import {
   looksLikeInvoice,
   p2pPollInterval,
+  RECEIVE_POLL_CLOSED_MS,
   RECEIVE_POLL_MS,
   type DecodedInvoice,
   type P2pMe,
@@ -172,8 +173,12 @@ export function useCreateReceiveInvoice() {
   });
 }
 
-/** Whether our invoice was paid, asked again until it is paid or expired. */
-export function useReceiveStatus(paymentHash: string | undefined) {
+/**
+ * Whether our invoice was paid, asked again until it is paid or expired:
+ * less often once its sheet is closed, so the balance still catches up.
+ */
+export function useReceiveStatus(invoice: ReceiveInvoice | null, open: boolean) {
+  const paymentHash = invoice?.payment_hash;
   const isAuthed = useSession().status === "authenticated";
   const queryClient = useQueryClient();
   const query = useQuery({
@@ -181,9 +186,17 @@ export function useReceiveStatus(paymentHash: string | undefined) {
     queryFn: () => fetchy.get<ReceiveStatus>(`/p2p/invoice/${paymentHash}`),
     enabled: isAuthed && !!paymentHash,
     staleTime: 0,
+    // Pending until told otherwise, so a failed check stays an error until one gets through
+    initialData: invoice
+      ? { payment_hash: invoice.payment_hash, status: "pending", amount: invoice.amount }
+      : undefined,
     // Goes on after a failed check too: the next one may get through
     refetchInterval: ({ state }) =>
-      state.data && state.data.status !== "pending" ? false : RECEIVE_POLL_MS,
+      state.data && state.data.status !== "pending"
+        ? false
+        : open
+          ? RECEIVE_POLL_MS
+          : RECEIVE_POLL_CLOSED_MS,
     retry: false,
   });
 

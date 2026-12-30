@@ -5,6 +5,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { cn } from "cn";
 import { Button, Spinner } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
+import { KeyValueList } from "@/components/ui/section";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import {
@@ -16,7 +17,7 @@ import {
 import { ErrorRow, ResultHero, ReviewHeader } from "@/components/dashboard/trade/parts";
 import { ReloginPrompt } from "@/components/auth/ReloginPrompt";
 import { useCreateReceiveInvoice, useP2pMe, useReceiveStatus } from "@/hooks/query/useP2p";
-import { useMoneyWallet } from "@/hooks/query/useWallets";
+import { useMoneyWallet, walletInText } from "@/hooks/query/useWallets";
 import { useWalletMetrics } from "@/hooks/query/useWalletMetrics";
 import { useSecondsLeft } from "@/hooks/useSecondsLeft";
 import { celebrate } from "@/lib/celebrate";
@@ -24,6 +25,14 @@ import { FetchyError } from "@/lib/fetchy";
 import { fmtLkrCurrency, fmtSatsUnit } from "@/lib/formatters";
 import { isReloginError, type ReceiveInvoice } from "@/lib/p2p";
 import { haptic, usePlatform } from "@/platform";
+
+/** "4:05", or "23h 59m" from an hour up */
+function fmtLeft(seconds: number) {
+  const minutes = Math.floor(seconds / 60);
+  return minutes >= 60
+    ? `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+    : `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+}
 
 /**
  * Receive sats: how much and an optional note, then an invoice as a QR code
@@ -48,7 +57,7 @@ export default function ReceiveSheet({
   const [memo, setMemo] = useState("");
   const [error, setError] = useState<string>();
   const [renewOpen, setRenewOpen] = useState(false);
-  const check = useReceiveStatus(open ? invoice?.payment_hash : undefined);
+  const check = useReceiveStatus(invoice, open);
   const status = check.data?.status ?? "pending";
   const secondsLeft = useSecondsLeft(invoice?.expires_at);
 
@@ -64,10 +73,8 @@ export default function ReceiveSheet({
   const amountOk = d.sats > 0 && !tooMuch;
 
   useEffect(() => {
-    if (status !== "paid") return;
-    haptic.notify("success");
-    void celebrate();
-  }, [status]);
+    if (open && status === "paid") void celebrate();
+  }, [open, status]);
 
   const createInvoice = async () => {
     if (!amountOk || create.isPending) return;
@@ -110,7 +117,7 @@ export default function ReceiveSheet({
       <ResultHero
         visual="party"
         big={fmtSatsUnit(invoice.amount)}
-        text={toWallet ? `Added to ${toWallet.label}` : "Added to your wallet"}
+        text={`Added to ${toWallet ? walletInText(toWallet) : "your wallet"}`}
       />
     );
     footer = <Button onClick={() => onOpenChange(false)}>Done</Button>;
@@ -121,6 +128,17 @@ export default function ReceiveSheet({
         visual={{ emoji: "/emoji/animated/cross-mark.webp" }}
         title="This invoice has expired"
         text="Nobody paid it in time. Make a new one to receive these sats."
+      />
+    );
+    footer = <Button onClick={back}>Make a new invoice</Button>;
+  } else if (invoice && secondsLeft === 0 && check.isError) {
+    // Past its time and we can't ask: don't leave a dead code to be shared
+    step = "unknown";
+    body = (
+      <ResultHero
+        visual={{ emoji: "/emoji/animated/cross-mark.webp" }}
+        title="Time is up for this invoice"
+        text="We can't check it right now. If it was paid in time, the sats will be in your wallet."
       />
     );
     footer = <Button onClick={back}>Make a new invoice</Button>;
@@ -149,8 +167,7 @@ export default function ReceiveSheet({
         <p className="text-ink2 num mt-3 flex items-center gap-2 text-[13px] font-semibold">
           <Spinner className="size-3" />
           Waiting for payment
-          {secondsLeft > 0 &&
-            ` · ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")} left`}
+          {secondsLeft > 0 && ` · ${fmtLeft(secondsLeft)} left`}
         </p>
         <p className="text-ink3 mt-1 text-center text-[12px] font-semibold">
           {check.isError
@@ -185,6 +202,7 @@ export default function ReceiveSheet({
             }))}
           />
         </div>
+        {toWallet && <KeyValueList rows={[{ k: "Sats go to", v: toWallet.label }]} />}
         <div>
           <label
             className="text-ink2 mb-2 block text-[14px] leading-4 font-bold"
@@ -195,7 +213,8 @@ export default function ReceiveSheet({
           <input
             id="receive-memo"
             autoComplete="off"
-            maxLength={280}
+            // An invoice holds 639 bytes of note; a Sinhala or Tamil letter takes 3
+            maxLength={100}
             placeholder="What's it for?"
             value={memo}
             onChange={(e) => setMemo(e.target.value)}

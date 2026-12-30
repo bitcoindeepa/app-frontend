@@ -278,6 +278,25 @@ describe("Buy", () => {
       expect(within(dialog).getByText("රු. 200.00")).toBeTruthy();
       expect(within(dialog).getByText("රු. 30,000,000.00 / BTC")).toBeTruthy();
       expect(within(dialog).getByText(/Up to රු\. 250,000\.00 a day/)).toBeTruthy();
+      // One wallet: nothing to tell apart
+      expect(within(dialog).getByText("Your Bitcoin Deepa wallet")).toBeTruthy();
+    });
+
+    it("several wallets: names the one the sats go to", async () => {
+      member();
+      backend("GET", "/wallets", {
+        wallets: [
+          { id: "w_tg", kind: "telegram", label: "@main_account", selected: false },
+          { id: "w_web", kind: "web", label: "Web wallet", selected: true },
+        ],
+        selected_wallet_id: "w_web",
+      });
+      const { user } = await open("buy");
+      await review(user);
+
+      const dialog = screen.getByRole("dialog", { name: "Review purchase" });
+      await waitFor(() => expect(within(dialog).getByText("Web wallet")).toBeTruthy());
+      expect(within(dialog).queryByText("Your Bitcoin Deepa wallet")).toBeNull();
     });
 
     it("creates a checkout for the amount and hands the browser to PayHere by POST", async () => {
@@ -300,6 +319,25 @@ describe("Buy", () => {
         method: "post",
         fields: { merchant_id: "121", order_id: "buy_1", hash: "ABC" },
       });
+    });
+
+    it("on the web, buys into this tab's wallet (X-Wallet-Id)", async () => {
+      member();
+      sessionStorage.setItem("bd:wallet", "w_tg");
+      const links = backend("POST", "/buy/payhere-link", {
+        link: "https://sandbox.payhere.lk/pay/checkout?merchant_id=121&order_id=buy_1&hash=ABC",
+        order_id: "buy_1",
+      });
+      const opened = payHere();
+      const { user } = await open("buy");
+      await review(user);
+
+      await user.click(screen.getByRole("button", { name: /Pay රු\. 5,000\.00 with PayHere/ }));
+
+      await waitFor(() => expect(opened).toHaveLength(1));
+      expect(links[0].body).toEqual({ amount_lkr: 5000 });
+      expect(links[0].headers.get("X-Wallet-Id")).toBe("w_tg");
+      sessionStorage.clear();
     });
 
     it("can't be paid twice while PayHere is opening", async () => {
@@ -348,6 +386,45 @@ describe("Buy", () => {
       await user.click(screen.getByRole("button", { name: "Pay රු. 5,000.00 with PayHere" }));
 
       expect((await screen.findByRole("alert")).textContent).toBe("You've reached today's limit");
+    });
+
+    it("asks for the details PayHere needs, saves them, then pays", async () => {
+      member();
+      let calls = 0;
+      backend("POST", "/buy/payhere-link", () => {
+        calls += 1;
+        return calls === 1
+          ? Response.json(
+              {
+                code: "checkout_details_required",
+                missing: ["phone", "address"],
+                message: "Add your phone and address to continue.",
+              },
+              { status: 409 }
+            )
+          : {
+              link: "https://sandbox.payhere.lk/pay/checkout?order_id=buy_1",
+              order_id: "buy_1",
+            };
+      });
+      const saved = backend("PUT", "/user/checkout-details", { missing: [] });
+      const opened = payHere();
+      const { user } = await open("buy");
+      await review(user);
+
+      await user.click(screen.getByRole("button", { name: "Pay රු. 5,000.00 with PayHere" }));
+      await user.type(await screen.findByRole("textbox", { name: "Phone" }), "077 123 4567");
+      await user.type(screen.getByRole("textbox", { name: "Address" }), "5 Temple Road");
+      await user.type(screen.getByRole("textbox", { name: "City" }), "Kandy");
+      await user.click(screen.getByRole("button", { name: "Save and continue" }));
+
+      await waitFor(() => expect(opened).toHaveLength(1));
+      expect(saved[0].body).toEqual({
+        phone: "+94771234567",
+        address: "5 Temple Road",
+        city: "Kandy",
+      });
+      expect(calls).toBe(2);
     });
 
     it("sends the member to verify when the backend says they aren't verified after all", async () => {
@@ -493,6 +570,21 @@ describe("Sell", () => {
       await waitFor(() => expect(sheets.openAddBank).toHaveBeenCalledTimes(1));
     });
 
+    it("sells to the account picked on CeyPass, and says when payouts moved to the default", async () => {
+      member({
+        accounts: [
+          { ...bank(), id: "bac_1", ceypassId: "bac_1", chosen: true, fellBack: true },
+          { ...bank(), id: "bac_2", ceypassId: "bac_2", bankName: "Sampath Bank" },
+        ],
+      });
+      const { user } = await open("sell");
+      expect(
+        await screen.findByText(/no longer available on CeyPass, so this sale pays Bank of Ceylon/)
+      ).toBeTruthy();
+      await user.type(sellField(), "100000");
+      expect(reviewButton().disabled).toBe(false);
+    });
+
     it("blocks while the bank account is in review, with nothing to do but wait", async () => {
       member({ accounts: [bank("PENDING_REVIEW")] });
       const { user } = await open("sell");
@@ -530,6 +622,29 @@ describe("Sell", () => {
       expect(within(dialog).getByText("− රු. 50.00")).toBeTruthy();
       expect(within(dialog).getByText("Bank of Ceylon 00123456789")).toBeTruthy();
       expect(within(dialog).getByText(/Rate held for (1:00|0:59)/)).toBeTruthy();
+    });
+
+    it("several wallets: names the one the sats leave from", async () => {
+      member();
+      backend("GET", "/wallets", {
+        wallets: [
+          { id: "w_tg", kind: "telegram", label: "@main_account", selected: false },
+          { id: "w_web", kind: "web", label: "Web wallet", selected: true },
+        ],
+        selected_wallet_id: "w_web",
+      });
+      backend("POST", "/sell/quote", quote());
+      const { user } = await open("sell");
+      await waitFor(() =>
+        expect(screen.getByText(/You have/).textContent).toContain(
+          "sats movable in your web wallet"
+        )
+      );
+      await review(user);
+
+      const dialog = screen.getByRole("dialog", { name: "Review sale" });
+      expect(within(dialog).getByText("From")).toBeTruthy();
+      expect(within(dialog).getByText("Web wallet")).toBeTruthy();
     });
 
     it("shows the backend's reason when it can't quote", async () => {

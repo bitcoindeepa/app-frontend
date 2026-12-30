@@ -332,6 +332,36 @@ describe("SendSheet", () => {
       expect(screen.getByText("Delivered to Kasun P. (@kasun_77)")).toBeTruthy();
     });
 
+    it("several wallets: says which one the sats leave from, and sends from this tab's", async () => {
+      wallet();
+      sessionStorage.setItem("bd:wallet", "w_tg");
+      backend("GET", "/wallets", {
+        wallets: [
+          { id: "w_tg", kind: "telegram", label: "@main_account", selected: true },
+          { id: "w_web", kind: "web", label: "Web wallet", selected: false },
+        ],
+        selected_wallet_id: "w_tg",
+      });
+      const approvals = withPasskey();
+      const sends = backend("POST", "/p2p/send", p2pTransfer());
+      backend("GET", "/p2p/transfers/tr_12345678abcd", p2pTransfer());
+      const { user } = await open();
+      await waitFor(() =>
+        expect(screen.getByText(/You have/).textContent).toContain("sats movable in @main_account")
+      );
+      await review(user);
+
+      expect(await screen.findByText("@main_account")).toBeTruthy();
+      await user.click(sendButton());
+
+      expect(await screen.findByText("Sending")).toBeTruthy();
+      expect(sends[0].body).not.toHaveProperty("wallet_id");
+      expect(sends[0].headers.get("X-Wallet-Id")).toBe("w_tg");
+      expect(approvals[0].headers.get("X-Wallet-Id")).toBe("w_tg");
+      sessionStorage.clear();
+      localStorage.clear();
+    });
+
     it("sends the note along when there is one", async () => {
       wallet();
       withPasskey();

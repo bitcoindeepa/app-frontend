@@ -30,7 +30,8 @@ export function startBackend() {
   afterAll(() => server.close());
 }
 
-type Reply = JsonBodyType | (() => JsonBodyType) | ((seen: Seen) => Response);
+type Reply =
+  JsonBodyType | (() => JsonBodyType | Promise<JsonBodyType>) | ((seen: Seen) => Response);
 type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 /**
@@ -62,7 +63,7 @@ export function answer(method: Method, url: string, reply: Reply = {}): Seen[] {
       };
       seen.push(entry);
       if (typeof reply !== "function") return HttpResponse.json(reply);
-      const result = (reply as (seen: Seen) => unknown)(entry);
+      const result = await (reply as (seen: Seen) => unknown)(entry);
       return result instanceof Response ? result : HttpResponse.json(result as JsonBodyType);
     })
   );

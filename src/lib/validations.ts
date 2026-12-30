@@ -14,47 +14,29 @@ export function normalizeLkPhone(input: string): string {
   return v;
 }
 
-// User registration validation schema matching backend CreateUserDto
-export const createUserSchema = z.object({
-  first_name: z
-    .string()
-    .min(1, "First name is required")
-    .max(50, "First name must be at most 50 characters"),
+// The checkout step (backend CheckoutDetailsDto): what a PayHere checkout
+// asked for. Name and email live in CeyPass, never here.
+export const checkoutPhoneSchema = z
+  .string()
+  .min(1, "Phone number is required")
+  .transform(normalizeLkPhone)
+  .pipe(
+    z.string().regex(/^\+94\d{9}$/, {
+      message: "Enter a Sri Lankan number, e.g. 0771234567",
+    })
+  );
 
-  last_name: z
-    .string()
-    .min(1, "Last name is required")
-    .max(50, "Last name must be at most 50 characters"),
+export const checkoutAddressSchema = z
+  .string()
+  .trim()
+  .min(5, "Address must be at least 5 characters")
+  .max(200, "Address must be at most 200 characters");
 
-  email: z.string().min(1, "Email is required").email("Please provide a valid email address"),
-
-  phone: z
-    .string()
-    .min(1, "Phone number is required")
-    .transform(normalizeLkPhone)
-    .pipe(
-      z.string().regex(/^\+94\d{9}$/, {
-        message: "Enter a Sri Lankan number, e.g. 0771234567",
-      })
-    ),
-
-  address: z
-    .string()
-    .min(5, "Address must be at least 5 characters")
-    .max(200, "Address must be at most 200 characters"),
-
-  city: z
-    .string()
-    .min(2, "City must be at least 2 characters")
-    .max(50, "City must be at most 50 characters"),
-
-  country: z
-    .string()
-    .min(2, "Country must be at least 2 characters")
-    .max(50, "Country must be at most 50 characters"),
-});
-
-export type CreateUserFormData = z.infer<typeof createUserSchema>;
+export const checkoutCitySchema = z
+  .string()
+  .trim()
+  .min(2, "City must be at least 2 characters")
+  .max(50, "City must be at most 50 characters");
 
 // Payout bank account — mirrors the backend's AddBankAccountDto.
 export const STATEMENT_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;

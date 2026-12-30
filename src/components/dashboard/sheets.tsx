@@ -14,6 +14,8 @@ interface SheetsContextValue {
   openTrade: (kind: TradeKind) => void;
   /** Send sats to another Bitcoin Deepa user. */
   openSend: () => void;
+  /** Pay a Lightning invoice from this wallet. */
+  openPayInvoice: () => void;
   /** The add-bank-account form, straight away (not via settings). */
   openAddBank: () => void;
   /** LKR / USD / BTC / sats calculator (Total value card). */
@@ -28,6 +30,7 @@ const SheetsContext = createContext<SheetsContextValue | null>(null);
 const SettingsSheet = dynamic(() => import("./settings/SettingsSheet"), { ssr: false });
 const TradeSheet = dynamic(() => import("./trade/TradeSheet"), { ssr: false });
 const SendSheet = dynamic(() => import("./send/SendSheet"), { ssr: false });
+const PayInvoiceSheet = dynamic(() => import("./send/PayInvoiceSheet"), { ssr: false });
 const AddBankAccountSheet = dynamic(
   () => import("./profile/AddBankAccountSheet").then((m) => m.AddBankAccountSheet),
   { ssr: false }
@@ -41,6 +44,7 @@ export function SheetsProvider({ children }: { children: React.ReactNode }) {
   const [settingsMounted, setSettingsMounted] = useState(false);
   const [trade, setTrade] = useState<{ open: boolean; kind: TradeKind; key: number } | null>(null);
   const [send, setSend] = useState<{ open: boolean; key: number } | null>(null);
+  const [invoice, setInvoice] = useState<{ open: boolean; key: number } | null>(null);
   const [addBank, setAddBank] = useState<{ open: boolean; key: number } | null>(null);
   const [calcOpen, setCalcOpen] = useState(false);
   const [calcMounted, setCalcMounted] = useState(false);
@@ -66,6 +70,10 @@ export function SheetsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const openSend = useCallback(() => setSend((s) => ({ open: true, key: (s?.key ?? 0) + 1 })), []);
+  const openPayInvoice = useCallback(
+    () => setInvoice((s) => ({ open: true, key: (s?.key ?? 0) + 1 })),
+    []
+  );
 
   const openAddBank = useCallback(
     () => setAddBank((b) => ({ open: true, key: (b?.key ?? 0) + 1 })),
@@ -90,8 +98,16 @@ export function SheetsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ openSettings, openTrade, openSend, openAddBank, openCalculator, openPurchase }),
-    [openSettings, openTrade, openSend, openAddBank, openCalculator, openPurchase]
+    () => ({
+      openSettings,
+      openTrade,
+      openSend,
+      openPayInvoice,
+      openAddBank,
+      openCalculator,
+      openPurchase,
+    }),
+    [openSettings, openTrade, openSend, openPayInvoice, openAddBank, openCalculator, openPurchase]
   );
 
   return (
@@ -113,6 +129,14 @@ export function SheetsProvider({ children }: { children: React.ReactNode }) {
           key={`send-${send.key}`}
           open={send.open}
           onOpenChange={(open) => setSend((s) => (s ? { ...s, open } : s))}
+        />
+      )}
+      {invoice && (
+        <PayInvoiceSheet
+          // A fresh payment (and payment key) every time it's opened.
+          key={`invoice-${invoice.key}`}
+          open={invoice.open}
+          onOpenChange={(open) => setInvoice((s) => (s ? { ...s, open } : s))}
         />
       )}
       {addBank && (

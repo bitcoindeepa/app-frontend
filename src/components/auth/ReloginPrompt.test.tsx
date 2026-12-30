@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import { stubLocation } from "@/test/dom";
 import { telegramPlatform, setPlatform, webPlatform } from "@/test/platform";
-import { renderScreen } from "@/test/render";
+import { createTestQueryClient, renderScreen } from "@/test/render";
+import { userMe } from "@/test/fixtures";
+import { queryKeys } from "@/lib/query-keys";
 import { ReloginPrompt } from "@/components/auth/ReloginPrompt";
 
 vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
@@ -17,24 +19,38 @@ beforeEach(() => {
 
 describe("ReloginPrompt", () => {
   describe("on the web", () => {
-    it("asks the member to log in again, and comes back to this page", async () => {
-      setPlatform(webPlatform());
-      const { user } = renderScreen(<ReloginPrompt open onOpenChange={() => {}} />);
+    it.each([
+      ["a member who joined with CeyPass", null],
+      ["a member who also has Telegram", "777"],
+    ])(
+      "asks %s to log in with CeyPass again, and comes back to this page",
+      async (_who, telegramId) => {
+        setPlatform(webPlatform());
+        const queryClient = createTestQueryClient();
+        queryClient.setQueryData(
+          queryKeys.userMe,
+          userMe({ id: "acct_1", telegram_id: telegramId })
+        );
+        const { user } = renderScreen(<ReloginPrompt open onOpenChange={() => {}} />, {
+          queryClient,
+        });
 
-      expect(await screen.findByRole("dialog", { name: "Log in to send" })).toBeTruthy();
-      expect(
-        screen.getByText(/Log in with Telegram once more to connect your wallet/)
-      ).toBeTruthy();
+        expect(await screen.findByRole("dialog", { name: "Log in to send" })).toBeTruthy();
+        expect(
+          screen.getByText(/Log in with CeyPass once more to connect your wallet/)
+        ).toBeTruthy();
+        // The web has no Telegram sign-in
+        expect(screen.queryByRole("button", { name: /Telegram/ })).toBeNull();
+        await user.click(screen.getByRole("button", { name: "Log in with CeyPass" }));
 
-      await user.click(screen.getByRole("button", { name: "Log in with Telegram" }));
-
-      expect(assign).toHaveBeenCalledExactlyOnceWith(
-        "https://api.test/auth/telegram/start?return_to=%2Fdashboard%2Fsell%2Ford_1%3Ffrom%3Dactivity"
-      );
-      // the member is signed in here, so the login may come back to this same
-      // session: it must not skip the passkey lock on return
-      expect(sessionStorage.getItem("bitcoin-deepa-login-started")).toBeNull();
-    });
+        expect(assign).toHaveBeenCalledExactlyOnceWith(
+          "https://api.test/auth/ceypass/start?return_to=%2Fdashboard%2Fsell%2Ford_1%3Ffrom%3Dactivity"
+        );
+        // the member is signed in here, so the login may come back to this same
+        // session: it must not skip the passkey lock on return
+        expect(sessionStorage.getItem("bitcoin-deepa-login-started")).toBeNull();
+      }
+    );
 
     it("names what the member was doing", async () => {
       setPlatform(webPlatform());
@@ -50,7 +66,7 @@ describe("ReloginPrompt", () => {
       const { user } = renderScreen(<ReloginPrompt open onOpenChange={() => {}} />);
 
       expect(await screen.findByRole("dialog", { name: "Reopen to send" })).toBeTruthy();
-      expect(screen.queryByRole("button", { name: "Log in with Telegram" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Log in with CeyPass" })).toBeNull();
 
       await user.click(screen.getByRole("button", { name: "Close the app" }));
 

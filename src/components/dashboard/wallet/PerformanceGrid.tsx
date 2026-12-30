@@ -14,6 +14,7 @@ import {
   fmtSatsCompact,
   fmtUsd,
   maskDigits,
+  satsUnit,
 } from "@/lib/formatters";
 
 export interface PerformanceGridProps {
@@ -65,11 +66,14 @@ export function PerformanceGrid({
           <p className="num text-[16px] leading-[18px] font-semibold">
             {dcaSpent > 0 ? mask(fiat(dcaSpent)) : "–"}
           </p>
-          <p className="num text-ink3 flex flex-wrap items-center gap-1.5 text-[12px] leading-4">
-            {mask(fmtBtc(dcaSats, 5))}
-            <Sep />
-            {mask(`≈ 丰 ${fmtSatsCompact(dcaSats)}`)}
-          </p>
+          {/* What it bought; nothing to show before the first buy (or while the wallet can't load) */}
+          {dcaSats > 0 && (
+            <p className="num text-ink3 flex flex-wrap items-center gap-1.5 text-[12px] leading-4">
+              {mask(fmtBtc(dcaSats, 5))}
+              <Sep />
+              {mask(`${fmtSatsCompact(dcaSats)} ${satsUnit(dcaSats)}`)}
+            </p>
+          )}
           {dcaFees > 0 && (
             <p className="text-ink3 text-[12px] leading-4">+ {mask(fiat(dcaFees))} fees</p>
           )}

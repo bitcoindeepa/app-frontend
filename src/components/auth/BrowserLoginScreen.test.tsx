@@ -7,7 +7,7 @@ import { setPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
 import { signOut } from "@/test/session";
-import { getSessionSnapshot } from "@/lib/auth";
+import { getSessionSnapshot, refreshWebSession } from "@/lib/auth";
 import { getAppLockSnapshot, lockApp, readPasskeyHint } from "@/lib/app-lock";
 import BrowserLoginScreen from "@/components/auth/BrowserLoginScreen";
 
@@ -48,6 +48,8 @@ function notAllowed() {
 }
 
 beforeEach(() => {
+  // Whether the backend has Sign in with CeyPass on
+  backend("GET", "/auth/ceypass", { enabled: true });
   setPlatform(webPlatform());
   signOut();
   sessionStorage.clear();
@@ -58,19 +60,62 @@ beforeEach(() => {
 });
 
 describe("BrowserLoginScreen", () => {
-  describe("Sign in with Telegram", () => {
-    it("leaves for the backend's login, to come back to the wallet", async () => {
-      const { user } = open();
-      await user.click(screen.getByRole("button", { name: "Sign in with Telegram" }));
-      expect(assign).toHaveBeenCalledExactlyOnceWith(
-        "https://api.test/auth/telegram/start?return_to=%2Fdashboard%3Ftab%3Dwallet"
-      );
+  describe("no Telegram sign-in on the web", () => {
+    it("offers CeyPass and passkey only", async () => {
+      open();
+      expect(await screen.findByRole("button", { name: "Sign in with CeyPass" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Sign in with passkey" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Telegram/ })).toBeNull();
     });
 
     it("loads no Telegram script on the page", () => {
       open();
       expect(document.querySelector("script")).toBeNull();
       expect(document.querySelector("iframe")).toBeNull();
+    });
+
+    it("sends an old Telegram sign-in link to CeyPass", () => {
+      open("/?login_error=telegram_web_login_removed");
+      expect(screen.getByRole("alert").textContent).toBe(
+        "Sign in with Telegram has moved. Sign in with CeyPass instead."
+      );
+    });
+  });
+
+  describe("Sign in with CeyPass", () => {
+    it("leaves for the backend's CeyPass login, marked as a login", async () => {
+      // The backend said this browser is signed out (what shows this page)
+      backend("GET", "/auth/me", failWith(401, "Unauthorized"));
+      await act(async () => {
+        await refreshWebSession({ fresh: true });
+      });
+      const { user } = open();
+      await user.click(await screen.findByRole("button", { name: "Sign in with CeyPass" }));
+      expect(assign).toHaveBeenCalledExactlyOnceWith(
+        "https://api.test/auth/ceypass/start?return_to=%2Fdashboard%3Ftab%3Dwallet"
+      );
+      expect(sessionStorage.getItem("bitcoin-deepa-login-started")).not.toBeNull();
+    });
+
+    it("is hidden while the backend has it off", async () => {
+      const status = backend("GET", "/auth/ceypass", { enabled: false });
+      open();
+      await waitFor(() => expect(status).toHaveLength(1));
+      expect(screen.queryByRole("button", { name: "Sign in with CeyPass" })).toBeNull();
+    });
+
+    it("is hidden when the backend can't say (an older one answers 404)", async () => {
+      const status = backend("GET", "/auth/ceypass", failWith(404, "Not Found"));
+      open();
+      await waitFor(() => expect(status).toHaveLength(1));
+      expect(screen.queryByRole("button", { name: "Sign in with CeyPass" })).toBeNull();
+    });
+
+    it("explains a CeyPass error the backend sent back", () => {
+      open("/?login_error=missing_link_id");
+      expect(screen.getByRole("alert").textContent).toBe(
+        "CeyPass didn't share your account. Please try again."
+      );
     });
   });
 
@@ -86,9 +131,7 @@ describe("BrowserLoginScreen", () => {
 
     it("never shows the code itself, whatever it says", () => {
       open("/?login_error=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E");
-      expect(screen.getByRole("alert").textContent).toBe(
-        "Couldn't sign you in with Telegram. Please try again."
-      );
+      expect(screen.getByRole("alert").textContent).toBe("Couldn't sign you in. Please try again.");
       expect(document.querySelector("img[src='x']")).toBeNull();
     });
 
@@ -100,11 +143,11 @@ describe("BrowserLoginScreen", () => {
   });
 
   describe("Sign in with passkey", () => {
-    it("is hidden where the browser can't do passkeys", () => {
+    it("is hidden where the browser can't do passkeys", async () => {
       supportsPasskeys.mockReturnValue(false);
       open();
       expect(screen.queryByRole("button", { name: "Sign in with passkey" })).toBeNull();
-      expect(screen.getByRole("button", { name: "Sign in with Telegram" })).toBeTruthy();
+      expect(await screen.findByRole("button", { name: "Sign in with CeyPass" })).toBeTruthy();
     });
 
     it("signs in, already unlocked, so the lock doesn't ask a second time", async () => {

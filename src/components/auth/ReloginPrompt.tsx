@@ -3,14 +3,16 @@
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { BigEmoji } from "@/components/dashboard/trade/parts";
-import { startWebLogin } from "@/lib/auth";
+import { startCeyPassLogin } from "@/lib/auth";
 import { usePlatform } from "@/platform";
 
 /**
  * The bot hasn't linked this user to our session yet (401 relogin_required),
  * e.g. the first wallet action after this update. A new login links them:
  * in the Mini App by reopening it (fresh launch data), on the web with
- * "Log In with Telegram", which comes back to this page.
+ * "Log in with CeyPass" (the web's only redirect sign-in; a passkey sign-in
+ * doesn't link the wallet), which comes back to this page and creates the
+ * wallet of a member without Telegram if it wasn't made the first time.
  */
 export function ReloginPrompt({
   open,
@@ -36,7 +38,7 @@ export function ReloginPrompt({
         inTelegram ? (
           <Button onClick={() => platform.close()}>Close the app</Button>
         ) : (
-          <Button onClick={() => startWebLogin(returnTo)}>Log in with Telegram</Button>
+          <Button onClick={() => startCeyPassLogin(returnTo)}>Log in with CeyPass</Button>
         )
       }
     >
@@ -46,7 +48,7 @@ export function ReloginPrompt({
         <p className="text-ink2 text-[14px] leading-5">
           {inTelegram
             ? `Close the app and open it again from the bot to connect your wallet, then ${action} again.`
-            : `Log in with Telegram once more to connect your wallet, then ${action} again.`}
+            : `Log in with CeyPass once more to connect your wallet, then ${action} again.`}
         </p>
       </div>
     </Sheet>

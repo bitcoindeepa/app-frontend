@@ -11,8 +11,8 @@ import { signInWeb } from "@/test/session";
 import { getJustLoggedInSnapshot, passkeyRequired, unlockApp } from "@/lib/app-lock";
 import { useAppLock } from "@/hooks/useAppLock";
 
-// This file is the page a "Log In with Telegram" redirect came back to: the
-// mark startWebLogin left is in sessionStorage before lib/app-lock loads.
+// This file is the page a "Sign in with CeyPass" redirect came back to: the
+// mark startCeyPassLogin left is in sessionStorage before lib/app-lock loads.
 vi.hoisted(() => sessionStorage.setItem("bitcoin-deepa-login-started", String(Date.now())));
 
 const platform = vi.hoisted(() => ({ current: null as unknown as Platform }));
@@ -21,7 +21,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
 startBackend();
 
-// A member with a passkey, asked for it when the app opens. A Telegram login
+// A member with a passkey, asked for it when the app opens. A CeyPass login
 // never unlocks the backend session.
 const status: PasskeyStatus = {
   enabled: true,

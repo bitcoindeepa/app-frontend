@@ -7,6 +7,71 @@ Releasing: bump `version` in `package.json` and add a matching `## [x.y.z] - YYY
 PR to `main`. When it merges, the Release workflow tags `vx.y.z` and publishes a GitHub release with that section as
 its notes. Keep unreleased work under `## [Unreleased]
 
+## [3.0.0] - 2026-12-30
+
+Members' accounts move to CeyPass (the shared Ceylon Cash account). A major version because the web's Log In with
+Telegram is gone. **Needs app-backend v3.0.0: deploy the backend first, and see Upgrading.**
+
+### Added
+
+- **Sign in with CeyPass on the web**, and connect it from the Mini App (in Telegram or in the phone's browser, where
+  passkeys work). Shown only while the backend has CeyPass on (#155, #159, #161, #180, #182).
+- **CeyPass is required in the Mini App** when the backend says so: a full-screen step to connect it. Balance and
+  cancelling a plan or an unpaid sale stay available there. Separate screens for a CeyPass used by another account, one
+  that has to be connected again and an account on hold (#163, #165, #170, #171, #172, #184, #185, #187).
+- **Details, identity verification and payout banks come from CeyPass** for connected members, with a payout account
+  picker in Settings (#162, #166, #167).
+- **Several wallets on the web**: a wallet switcher, "Set up your wallet" for members without one, and offers to add
+  the wallets of Telegram accounts linked in CeyPass (#175, #178, #179, #186, #190).
+- **Link Telegram from the web**, as a Get started step and any time in Settings (#164, #168, #181).
+- **Pay a Lightning invoice** from the wallet, with a passkey approval for each payment on the web (#189).
+- **Push notifications (web / installed app)**: Settings › Notifications turns them on for this device, with switches
+  for buys and sales and for account updates, and a test. On iPhone they work in the Home Screen app (iOS 16.4+).
+  Hidden inside Telegram and when the backend has push off (#177).
+- **Analytics consent banner**, with Google Analytics 4, PostHog and the Meta Pixel. Each is off while its variable is
+  unset (#176).
+- Settings › Account shows the member's email, read from CeyPass (#192).
+- One-time buys show in Activity as "Confirming" until PayHere confirms them. Already live as a hotfix (#156).
+- `NEXT_PUBLIC_DISABLE_SELL` pauses selling with a toast. Already live as a hotfix (#173).
+
+### Changed
+
+- **Reward portfolio performance chart, redesigned.** One rupee axis with Value and Invested; the Bitcoin price line
+  and its second axis are gone. Values and gain/loss read out above the chart (today, or the day under your finger)
+  instead of a tooltip over the lines. Each day is valued at that day's buy price and the line ends today at the
+  current price. Invested is a step line. The range switch shows only once there's more than 3 months of history
+  (#160).
+- A buy's status opens as a sheet with a three-step timeline, sized to its content. Already live as hotfixes (#157,
+  #158).
+- The member count comes from the backend instead of MongoDB (#169).
+- "Log out of all devices" asks first, and the web's on-hold screen can show a support email (#188).
+- Next.js 16.5.1. Already live as a hotfix (#174).
+
+### Removed
+
+- **Log In with Telegram on the web.** The browser signs in with CeyPass or a passkey. The Mini App's own sign-in is
+  unchanged (#163).
+- `NEXT_PUBLIC_GA_ID`, replaced by `NEXT_PUBLIC_GA_MEASUREMENT_ID` (#176).
+
+### Fixed
+
+- The portfolio chart showed real amounts in its axis and tooltip while balances were hidden. They now show `****`
+  and the axis labels are hidden (#160).
+- The Mini App signs in again right after "Log out of all devices" (#183).
+
+### Security
+
+- The passkey lock fixes of 2.3.0 (#147) now also cover the CeyPass sign-in: the lock is skipped after it only when the
+  backend had confirmed the browser was signed out.
+
+### Upgrading
+
+- Deploy app-backend v3.0.0 first, with CeyPass set up. Without it the web has only passkey sign-in.
+- `NEXT_PUBLIC_*` variables are read at build time: set them before the production build. `NEXT_PUBLIC_GA_ID` is no
+  longer read, so Google Analytics stops until `NEXT_PUBLIC_GA_MEASUREMENT_ID` is set.
+- Optional: `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`, `NEXT_PUBLIC_META_PIXEL_ID`,
+  `NEXT_PUBLIC_SUPPORT_EMAIL`. Push notifications need the backend's VAPID keys.
+
 ## [2.3.0] - 2026-11-28
 
 Needs app-backend v2.2.0 (plan switch, and the LKR value of P2P sends). Deploy the backend first.

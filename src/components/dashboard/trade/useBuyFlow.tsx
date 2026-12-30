@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { KeyValueList } from "@/components/ui/section";
 import { useBuyPrice, useCreateBuyLink } from "@/hooks/query/useBuy";
+import { useMoneyWallet } from "@/hooks/query/useWallets";
+import { type CheckoutDetailField, checkoutDetailsMissing } from "@/hooks/query/useCheckoutDetails";
+import { CheckoutDetailsForm } from "@/components/checkout/CheckoutDetailsForm";
 import { estimateBuy } from "@/lib/buy";
 import { FetchyError } from "@/lib/fetchy";
 import { fmtLkrCurrency, fmtLkrExact, fmtLkrPreset, fmtSatsUnit } from "@/lib/formatters";
@@ -22,6 +25,7 @@ import {
 } from "./DualAmount";
 import { ErrorRow, ReviewHeader, WarningRow } from "./parts";
 import { verifyCopy } from "./verify-copy";
+import { track } from "@/lib/analytics";
 
 const PRESETS = [1_000, 2_500, 5_000, 10_000];
 
@@ -38,6 +42,8 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
   const [step, setStep] = useState<FlowStep>("amount");
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   const [redirectFailed, setRedirectFailed] = useState(false);
+  // The checkout asked for details we don't have (phone, address, email)
+  const [missing, setMissing] = useState<CheckoutDetailField[] | null>(null);
   const {
     data: price,
     isError: priceFailed,
@@ -45,6 +51,8 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
     isFetching: priceFetching,
   } = useBuyPrice(open);
   const createLink = useCreateBuyLink();
+  // Several wallets: the sats go to this tab's
+  const toWallet = useMoneyWallet();
   const { reset: resetCreateLink } = createLink;
   const redirectToPayHere = usePayHereRedirect();
 
@@ -97,7 +105,12 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
   const amountOk = !!parsed?.success;
 
   // KYC can lapse while the review is open: back to the amount screen and its notice.
-  const current: FlowStep = step === "review" && kyc.approved ? "review" : "amount";
+  const current: FlowStep =
+    (step === "review" || step === "details") && kyc.approved
+      ? step === "details" && missing
+        ? "details"
+        : "review"
+      : "amount";
   const busy = createLink.isPending || createLink.isSuccess;
 
   const go = (to: FlowStep, d: "fwd" | "back") => {
@@ -119,6 +132,8 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
     haptic.impact("medium");
     createLink.mutate(parsed.data, {
       onSuccess: ({ link, order_id }) => {
+        // Before the redirect, which leaves the app. No amount or order id.
+        track("buy_checkout_started");
         if (redirectToPayHere(link)) {
           checkoutOrderId.current = order_id;
           haptic.notify("success");
@@ -134,6 +149,14 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
         if (err instanceof FetchyError && err.status === 403) {
           close();
           router.push("/verification");
+          return;
+        }
+        // PayHere needs details we don't have yet: ask, then pay again
+        const asked = checkoutDetailsMissing(err);
+        if (asked) {
+          resetCreateLink();
+          setMissing(asked);
+          go("details", "fwd");
           return;
         }
         haptic.notify("error");
@@ -217,6 +240,19 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
           Review
         </Button>
       );
+  } else if (current === "details") {
+    title = "Your details";
+    body = (
+      <CheckoutDetailsForm
+        missing={missing ?? []}
+        onSaved={() => {
+          setMissing(null);
+          go("review", "back");
+          pay();
+        }}
+      />
+    );
+    footer = undefined;
   } else {
     title = "Review purchase";
     const showError =
@@ -242,7 +278,7 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
               { k: `Fees (${fmtFeePercent(feeBps)})`, v: fmtLkrExact(estimate.feeLkr) },
               { k: "Rate", v: `${fmtLkrCurrency(price.btcLkrPrice)} / BTC` },
               { k: "Pay with", v: "PayHere" },
-              { k: "Sats go to", v: "Your Bitcoin Deepa wallet" },
+              { k: "Sats go to", v: toWallet?.label ?? "Your Bitcoin Deepa wallet" },
             ]}
           />
           <p className="text-ink3 mt-3 px-1 text-center text-[12px] leading-4 font-semibold">
@@ -262,7 +298,12 @@ export function useBuyFlow({ kyc, close, open }: FlowArgs): FlowView {
     showKindToggle: current === "amount",
     stepKey: current,
     dir,
-    onBack: current === "review" && !busy ? () => go("amount", "back") : undefined,
+    onBack:
+      current === "details"
+        ? () => go("review", "back")
+        : current === "review" && !busy
+          ? () => go("amount", "back")
+          : undefined,
     body,
     footer,
     busy,

@@ -11,7 +11,7 @@ async function loadAppLock() {
   return import("@/lib/app-lock");
 }
 
-/** The page a "Log In with Telegram" redirect came back to */
+/** The page a "Sign in with CeyPass" redirect came back to */
 async function loadAfterLogin() {
   sessionStorage.setItem(LOGIN_KEY, String(Date.now()));
   return loadAppLock();

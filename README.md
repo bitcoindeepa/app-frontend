@@ -68,7 +68,7 @@ through PayHere in LKR. Everything else (accounts, plans, wallet, KYC) lives in
 - <img width="20" height="20" alt=""
   src="https://raw.githubusercontent.com/bitcoindeepa/app-frontend/main/.github/assets/readme/icon-send.svg">
   **Send** (`/dashboard/send`):
-  send sats to another Bitcoin Deepa user by @username or Telegram ID.
+  send sats to another Bitcoin Deepa user by @username or Telegram ID, or pay a Lightning invoice.
 - <img width="20" height="20" alt=""
   src="https://raw.githubusercontent.com/bitcoindeepa/app-frontend/main/.github/assets/readme/icon-activity.svg">
   **Activity**
@@ -84,7 +84,7 @@ through PayHere in LKR. Everything else (accounts, plans, wallet, KYC) lives in
 - <img width="20" height="20" alt=""
   src="https://raw.githubusercontent.com/bitcoindeepa/app-frontend/main/.github/assets/readme/icon-profile.svg">
   **Profile and settings**
-  (`/dashboard/profile`): avatar, username, personal details, payout bank account, light or dark theme, and
+  (`/dashboard/profile`): avatar, username, email, payout bank account, light or dark theme, and
   log out of all devices.
 
 ## User guide
@@ -109,10 +109,11 @@ bun dev                      # http://localhost:3347
 
 - **Inside Telegram:** make a test bot with [@BotFather](https://t.me/BotFather) and set its Mini App URL to an
   HTTPS tunnel to your dev server. `*.ngrok-free.app` and `*.sats.day` are already allowed in `next.config.mjs`.
-- **In the browser:** "Log In with Telegram" redirects to the backend, which sets the session cookie. Across two
+- **In the browser:** "Sign in with CeyPass" redirects to the backend, which sets the session cookie (or sign in
+  with a passkey; there's no Telegram sign-in on the web). Across two
   sites in dev, the backend needs `APP_COOKIE_SAME_SITE=none`, and Safari still blocks it, so test in Chrome.
-- **Before a PR:** `bun run lint`, `bunx tsc --noEmit`, `bunx prettier --check .` and `bun run build`. CI runs
-  all four. There is no test suite.
+- **Before a PR:** `bun run lint`, `bunx tsc --noEmit`, `bunx prettier --check .`, `bun run test` and `bun run build`.
+  CI runs all five.
 - **Never put a secret in a `NEXT_PUBLIC_` variable.** Those are baked into the browser bundle at build time.
 
 <details>
@@ -120,13 +121,20 @@ bun dev                      # http://localhost:3347
 
 <br>
 
-| Variable                            | What it does                                                                           |
-| ----------------------------------- | -------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_API_BASE_URL`          | Base URL of app-backend; the backend's `APP_URL` must be this app's origin             |
-| `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | Bot that hosts the Mini App, for t.me links and invites; defaults to `BitcoinDeepaBot` |
-| `NEXT_PUBLIC_GA_ID`                 | Google Analytics measurement ID; leave empty to turn analytics off                     |
-| `MONGODB_URI`                       | Server-only. MongoDB for `/api/user`, the user count on the landing page               |
-| `VERCEL_GIT_COMMIT_SHA` and friends | Set by the host. Stamps the service worker with the commit; falls back to a timestamp  |
+| Variable                                  | What it does                                                                                                                                                                                      |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_API_BASE_URL`                | Base URL of app-backend; the backend's `APP_URL` must be this app's origin                                                                                                                        |
+| `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`       | Bot that hosts the Mini App, for t.me links and invites; defaults to `BitcoinDeepaBot`                                                                                                            |
+| `NEXT_PUBLIC_TELEGRAM_MINI_APP_DEEP_LINK` | Optional `tg://` link that opens the Mini App; defaults to the bot's named Mini App                                                                                                               |
+| `NEXT_PUBLIC_TELEGRAM_MINI_APP_URL`       | The same as an `https://t.me/` link                                                                                                                                                               |
+| `NEXT_PUBLIC_SUPPORT_EMAIL`               | Support's email, shown on the web; empty shows none                                                                                                                                               |
+| `NEXT_PUBLIC_DISABLE_SELL`                | `true` or `1` pauses selling with a toast. Build-time: redeploy after changing                                                                                                                    |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID`           | Google Analytics 4 measurement ID; loads only after the member accepts the banner                                                                                                                 |
+| `NEXT_PUBLIC_POSTHOG_KEY`                 | PostHog project token (`phc_…`); cookieless until the member accepts the banner. Needs **Cookieless tracking** on in the PostHog project, or events from members who haven't accepted are dropped |
+| `NEXT_PUBLIC_POSTHOG_HOST`                | PostHog host; defaults to `https://us.i.posthog.com` (US Cloud)                                                                                                                                   |
+| `NEXT_PUBLIC_META_PIXEL_ID`               | Meta Pixel id; loads only after the member accepts, and never inside Telegram                                                                                                                     |
+| `MONGODB_URI`                             | Server-only. MongoDB for `/api/user` (abandoned: unused, kept for now)                                                                                                                            |
+| `VERCEL_GIT_COMMIT_SHA` and friends       | Set by the host. Stamps the service worker with the commit; falls back to a timestamp                                                                                                             |
 
 The build checks `RAILWAY_GIT_COMMIT_SHA`, `GITHUB_SHA`, `VERCEL_GIT_COMMIT_SHA`, `CF_PAGES_COMMIT_SHA` and
 `SOURCE_COMMIT`, in that order.
@@ -149,7 +157,7 @@ src/
 ├── pwa/         # Service worker, auto-update, install
 ├── hooks/       # useSession, useAuthGuard, query/ hooks
 ├── lib/         # fetchy, auth, query keys, types
-├── db/          # Mongo, used only by /api/user
+├── db/          # Mongo, used only by /api/user (abandoned, unused)
 └── styles/      # Theme tokens, light and dark
 ```
 
@@ -158,8 +166,8 @@ src/
 - **One app, two platforms.** `src/platform/` hides the Telegram vs browser differences behind `usePlatform()`,
   with a web fallback for every Telegram feature. ESLint blocks `@tma.js/*` imports anywhere else.
 - **Sign-in.** Inside Telegram, the signed launch data is exchanged with the backend for a session token, kept
-  in memory and `sessionStorage`. In the browser, Telegram login runs on the backend and returns an HttpOnly
-  cookie. `useSession()` is the one source of auth state, and `useAuthGuard` protects `src/app/dashboard/`.
+  in memory and `sessionStorage`. In the browser, CeyPass sign-in runs on the backend and returns an HttpOnly
+  cookie (or sign in with a passkey). `useSession()` is the one source of auth state, and `useAuthGuard` protects `src/app/dashboard/`.
 - **API calls.** Everything goes through `fetchy` (`src/lib/fetchy.ts`), which talks to the backend directly and
   attaches the session. TanStack Query owns caching; `/api/user` is the only Next API route.
 - **Payments.** Plans and one-time buys redirect to PayHere and come back to `/payment/success` or

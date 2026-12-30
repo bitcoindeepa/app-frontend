@@ -11,7 +11,8 @@ import { Emoji } from "@/components/ui/emoji";
 import { LandingShell, LogoStage } from "@/components/auth/LandingShell";
 import { getMiniAppToken, getIsExistingUserFromStorage } from "@/lib/auth";
 import { TELEGRAM_BOT_URL, TELEGRAM_BOT_USERNAME } from "@/lib/constants";
-import { useRegisterTelegramUserResult } from "@/hooks/query/useRegisterTelegramUser";
+import { useMutationState } from "@tanstack/react-query";
+import { TELEGRAM_SIGN_IN_KEY, type TelegramSignInResult } from "@/hooks/useRegisterUser";
 import { usePlatform } from "@/platform";
 import { useSession } from "@/hooks/useSession";
 import BrowserLoginScreen from "@/components/auth/BrowserLoginScreen";
@@ -107,32 +108,32 @@ function TelegramHome() {
   const router = useRouter();
   const launch = usePlatform().launch;
 
-  const authData = launch?.initData;
+  const canSignIn = !!launch?.initDataRaw;
 
-  // Fired app-wide on launch (providers.tsx); read its result here.
-  const registerUser = useRegisterTelegramUserResult();
+  // The launch sign-in (useRegisterUser, app-wide in providers.tsx); its
+  // isRegistered says whether this Telegram account was already a member.
+  const signIn = useMutationState({
+    filters: { mutationKey: TELEGRAM_SIGN_IN_KEY },
+    select: (mutation) => ({
+      data: mutation.state.data as TelegramSignInResult | undefined,
+      settled: mutation.state.status === "success" || mutation.state.status === "error",
+    }),
+  }).at(-1);
 
-  // Cached from a previous launch's 409 response (see
-  // useRegisterTelegramUser) — lets a known returning user skip straight to
-  // the dashboard without waiting on the network at all.
+  // Set by every Mini App login on this device — lets a known returning user
+  // skip straight to the dashboard without waiting on the network at all.
   const [cachedReturningUser] = useState(() => getIsExistingUserFromStorage());
   // Whether a session existed when the app opened. The live token can't be
   // used for the copy: the launch sign-in issues one to brand-new users too,
   // which would flip "Join…" to "Welcome Back!" a moment after opening.
   const [hadTokenAtLaunch] = useState(() => !!getMiniAppToken());
 
-  // /api/user (Mongo-backed) already fires on every launch — read its
-  // result instead of ignoring it. status 409 means this Telegram id was
-  // already registered, i.e. a returning user, who skips straight to the
-  // dashboard. It only fires when the profile has a username; without one,
-  // treat the visitor as new rather than waiting on a call that never runs.
-  const canCheckExisting = !!(authData?.user?.id && authData?.user?.username);
-  const isReturningUser = cachedReturningUser || registerUser.data?.status === 409;
-  const checkPending =
-    !cachedReturningUser &&
-    canCheckExisting &&
-    registerUser.data === undefined &&
-    !registerUser.isError;
+  // A returning user on a new device: the login says they were a member.
+  const signedInAsMember = !!signIn?.data && !signIn.data.rejected && signIn.data.isRegistered;
+  const isReturningUser = cachedReturningUser || signedInAsMember;
+  // Wait for the sign-in only when one will run (initData, no session yet).
+  // A failed or refused sign-in ends the wait: the visitor is shown as new.
+  const checkPending = !cachedReturningUser && !hadTokenAtLaunch && canSignIn && !signIn?.settled;
 
   // Returning users go straight to the wallet without waiting for the token:
   // inside Telegram, /dashboard's useAuthGuard waits in place while

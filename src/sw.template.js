@@ -104,3 +104,77 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(handleStaticAsset(request));
   }
 });
+
+// ── Push notifications (like CeyFi's) ──────────────────────────────────────
+// The backend sends { id, kind, category, title, body, url, tag }. `url` is an
+// app path; anything else falls back to the dashboard, so a push can only
+// ever open this app.
+const openUrl = (data) => {
+  try {
+    const url = new URL(data && data.url ? data.url : "/dashboard", self.location.origin);
+    return url.origin === self.location.origin
+      ? url.pathname + url.search + url.hash
+      : "/dashboard";
+  } catch {
+    return "/dashboard";
+  }
+};
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : "" };
+  }
+  event.waitUntil(
+    Promise.all([
+      // Always shown: browsers require a visible notification for every push
+      // (Safari revokes push otherwise).
+      self.registration.showNotification(data.title || "Bitcoin Deepa", {
+        body: data.body || "",
+        icon: "/icons/icon-192.png",
+        badge: "/icons/icon-192.png",
+        tag: data.tag || undefined,
+        renotify: !!data.tag,
+        data: { url: openUrl(data), kind: data.kind || null },
+      }),
+      // An open app refreshes its data at once instead of waiting for its next poll.
+      self.clients
+        .matchAll({ type: "window", includeUncontrolled: true })
+        .then((list) =>
+          list.forEach((c) => c.postMessage({ type: "push", kind: data.kind || null }))
+        ),
+    ])
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/dashboard";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const client = list.find((c) => new URL(c.url).origin === self.location.origin);
+      if (client) {
+        // Navigate the running app (keeps it signed in and its state).
+        return client
+          .focus()
+          .then((focused) => (focused || client).navigate(url).catch(() => undefined));
+      }
+      return self.clients.openWindow(url);
+    })
+  );
+});
+
+// The push service rotated the subscription. Resubscribe with the same key;
+// the app uploads the new endpoint on its next start (the worker has no
+// session to call the API with).
+self.addEventListener("pushsubscriptionchange", (event) => {
+  const options = event.oldSubscription && event.oldSubscription.options;
+  if (!options || !options.applicationServerKey) return;
+  event.waitUntil(
+    self.registration.pushManager
+      .subscribe({ userVisibleOnly: true, applicationServerKey: options.applicationServerKey })
+      .catch(() => {})
+  );
+});

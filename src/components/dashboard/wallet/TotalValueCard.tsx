@@ -27,6 +27,8 @@ export interface TotalValueCardProps {
   potLkr?: number;
   /** False when the wallet balance couldn't be fetched: show that instead of a fake 0 */
   balanceAvailable?: boolean;
+  /** Web, no wallet yet: nothing to fetch, so not "unavailable" (the set-up card is below) */
+  noWallet?: boolean;
   changePercent: number;
   changeLkr: number;
   visible: boolean;
@@ -38,6 +40,27 @@ export interface TotalValueCardProps {
   isLoading?: boolean;
   /** Opens the calculator sheet (the icon at the bottom right). */
   onOpenCalculator: () => void;
+  /** Web, several wallets: the wallet chip, in place of the "Total value" label */
+  walletSwitch?: React.ReactNode;
+}
+
+/** The down arrow on the card's chips (currency, wallet) */
+export function ChipChevron() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="shrink-0"
+      aria-hidden
+    >
+      <path d="M5 7L8.84311 11L13 7" />
+    </svg>
+  );
 }
 
 export function TotalValueCard({
@@ -46,6 +69,7 @@ export function TotalValueCard({
   potSats = 0,
   potLkr = 0,
   balanceAvailable = true,
+  noWallet = false,
   changePercent,
   changeLkr,
   visible,
@@ -55,6 +79,7 @@ export function TotalValueCard({
   usdRate,
   isLoading = false,
   onOpenCalculator,
+  walletSwitch,
 }: TotalValueCardProps) {
   // Tap the balance to swap the big number between sats (default) and fiat.
   const [primary, setPrimary] = useState<"fiat" | "sats">("sats");
@@ -67,9 +92,11 @@ export function TotalValueCard({
 
   return (
     <Hero priority>
-      <div className="flex items-center justify-between">
-        <p className="hero-text text-[14px] leading-[14px] font-medium">Total value</p>
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
+        {walletSwitch ?? (
+          <p className="hero-text text-[14px] leading-[14px] font-medium">Total value</p>
+        )}
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => {
@@ -98,18 +125,7 @@ export function TotalValueCard({
             className="press hit bg-onbrand-tile text-onbrand-tile-ink inline-flex h-7 items-center gap-1 rounded-lg border-0 pr-1.5 pl-2.5 text-[12px] leading-4 font-bold"
           >
             {currency}
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 18 18"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden
-            >
-              <path d="M5 7L8.84311 11L13 7" />
-            </svg>
+            <ChipChevron />
           </button>
         </div>
       </div>
@@ -120,6 +136,13 @@ export function TotalValueCard({
           <ValueSkeleton tone="translucent" className="h-3.5 w-[150px]" />
           <ValueSkeleton tone="translucent" className="h-6 w-[180px]" />
         </>
+      ) : noWallet ? (
+        <div className="flex flex-col gap-1 py-1">
+          <p className="num hero-text text-[22px] leading-8 font-bold">No wallet yet</p>
+          <p className="hero-text text-[12px] leading-4 text-white/90">
+            Set one up below to see your balance.
+          </p>
+        </div>
       ) : !balanceAvailable ? (
         <div className="flex flex-col gap-1 py-1">
           <p className="num hero-text text-[22px] leading-8 font-bold">Balance unavailable</p>

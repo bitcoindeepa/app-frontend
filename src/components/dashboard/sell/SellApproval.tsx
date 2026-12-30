@@ -6,6 +6,7 @@ import { useToast } from "@/components/ui/toast";
 import { ReloginPrompt } from "@/components/auth/ReloginPrompt";
 import { useCancelSell, usePaySell, type SellOrder } from "@/hooks/query/useSell";
 import { useSecondsLeft } from "@/hooks/useSecondsLeft";
+import { useWalletList, walletFromText } from "@/hooks/query/useWallets";
 import { TELEGRAM_BOT_URL } from "@/lib/constants";
 import { PasskeyStepError } from "@/lib/passkey";
 import { FetchyError } from "@/lib/fetchy";
@@ -45,6 +46,31 @@ export function collectView(order: SellOrder): { title: string; text: string; wa
   }
 }
 
+/** Asks, then cancels a sale that isn't paid yet (also on the CeyPass gate) */
+export function useCancelSale(id: string) {
+  const platform = usePlatform();
+  const toast = useToast();
+  const mutation = useCancelSell(id);
+  const cancel = async () => {
+    const ok = await platform.confirm({
+      title: "Cancel sale",
+      message: "Cancel this sale? Nothing will be sold.",
+      confirmText: "Cancel sale",
+    });
+    if (!ok) return;
+    try {
+      await mutation.mutateAsync();
+    } catch (err) {
+      toast({
+        type: "error",
+        title: "Couldn't cancel",
+        description: err instanceof Error ? err.message : "Try again.",
+      });
+    }
+  };
+  return { cancel, mutation };
+}
+
 const fmtCountdown = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
@@ -56,7 +82,10 @@ export function SellApproval({ order }: { order: SellOrder }) {
   const platform = usePlatform();
   const toast = useToast();
   const pay = usePaySell(order.id);
-  const cancel = useCancelSell(order.id);
+  // Several wallets: say which one pays (the sale's own)
+  const wallets = useWalletList();
+  const from = wallets.length > 1 ? wallets.find((w) => w.id === order.walletId) : undefined;
+  const { cancel: onCancel, mutation: cancel } = useCancelSale(order.id);
   const [prompt, setPrompt] = useState(false);
   const collect = order.collect;
   const secondsLeft = useSecondsLeft(collect?.expiresAt);
@@ -92,25 +121,7 @@ export function SellApproval({ order }: { order: SellOrder }) {
       haptic.notify("error");
       toast({ type: "error", title: "Payment failed", description: err.message });
     }
-  }, [pay, toast]);
-
-  const onCancel = async () => {
-    const ok = await platform.confirm({
-      title: "Cancel sale",
-      message: "Cancel this sale? Nothing will be sold.",
-      confirmText: "Cancel sale",
-    });
-    if (!ok) return;
-    try {
-      await cancel.mutateAsync();
-    } catch (err) {
-      toast({
-        type: "error",
-        title: "Couldn't cancel",
-        description: err instanceof Error ? err.message : "Try again.",
-      });
-    }
-  };
+  }, [pay, toast, setPrompt]);
 
   if (!collect) return null;
   const pending = collect.state === "pending";
@@ -128,6 +139,9 @@ export function SellApproval({ order }: { order: SellOrder }) {
           {fmtCountdown(secondsLeft)} left to approve. After that the sale is cancelled and nothing
           is sold.
         </p>
+      )}
+      {payHere && from && (
+        <p className="text-ink2 text-center text-[13px] font-semibold">{walletFromText(from)}</p>
       )}
       {payHere && (
         <Button

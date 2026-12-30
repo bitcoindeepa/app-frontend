@@ -68,12 +68,18 @@ export const isTransferInProgress = (t: P2pTransfer | undefined) => {
 
 export function transferRows(t: P2pTransfer) {
   const lkr = t.value_lkr;
+  const invoice = t.kind === "invoice";
   return [
     { k: "Amount", v: fmtSatsUnit(t.amount) },
+    ...(invoice && typeof t.fee === "number" && t.status === "completed"
+      ? [{ k: "Network fee", v: fmtSatsUnit(t.fee) }]
+      : []),
     // What it was worth when sent (our rate logged nearest that minute); hidden
     // when the backend has none, rather than showing 0.00 or today's value
     ...(typeof lkr === "number" ? [{ k: "Value", v: `≈ ${fmtLkrCurrency(lkr)}` }] : []),
     ...(t.to ? [{ k: "To", v: recipientLabel(t.to) }] : []),
+    ...(invoice ? [{ k: "To", v: "Lightning invoice" }] : []),
+    ...(invoice && t.description ? [{ k: "For", v: t.description }] : []),
     ...(t.memo ? [{ k: "Note", v: t.memo }] : []),
     { k: "Date", v: fmtActivityDateTime(t.created_at) },
     { k: "Reference", v: t.id.slice(0, 8).toUpperCase() },
@@ -95,7 +101,7 @@ export function SendTransferStatus({
   const platform = usePlatform();
   const view = viewFor(transfer);
   const secondsLeft = useSecondsLeft(view.kind === "confirm" ? transfer.confirm_by : undefined);
-  const to = recipientLabel(transfer.to);
+  const to = transfer.kind === "invoice" ? transfer.description || "" : recipientLabel(transfer.to);
 
   // Confetti once, when it completes while this is open, not when opening a
   // transfer that finished earlier.
@@ -117,7 +123,15 @@ export function SendTransferStatus({
         <ResultHero
           visual="party"
           big={fmtSatsUnit(transfer.amount)}
-          text={to ? `Sent to ${to}` : "Sent"}
+          text={
+            transfer.kind === "invoice"
+              ? to
+                ? `Invoice paid: ${to}`
+                : "Invoice paid"
+              : to
+                ? `Sent to ${to}`
+                : "Sent"
+          }
         />
       ) : view.kind === "ended" ? (
         <ResultHero visual={{ emoji: CROSS }} title={view.title} text={view.text} />
@@ -143,7 +157,15 @@ export function SendTransferStatus({
             <Timeline
               steps={[
                 { label: "Payment started", state: at(0, view.active) },
-                { label: to ? `Delivered to ${to}` : "Delivered", state: at(1, view.active) },
+                {
+                  label:
+                    transfer.kind === "invoice"
+                      ? "Invoice paid"
+                      : to
+                        ? `Delivered to ${to}`
+                        : "Delivered",
+                  state: at(1, view.active),
+                },
               ]}
             />
           )}

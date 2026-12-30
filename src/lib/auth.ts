@@ -1,12 +1,13 @@
 import { API_BASE_URL } from "@/lib/constants";
 import { markLoginStarted } from "@/lib/app-lock";
+import type { CeyPassLoginResult } from "@/lib/ceypass-gate";
 
 /**
  * Client-side view of the backend session (BitcoinDeepa-DCA-BE user_session).
  *
- * - Web: the session is the backend's HttpOnly cookie, set by its
- *   "Log In with Telegram" redirect (/auth/telegram/start) and sent with
- *   credentials on our requests. JS never sees a token; GET /auth/me says
+ * - Web: the session is the backend's HttpOnly cookie, set by its "Sign in
+ *   with CeyPass" redirect (/auth/ceypass/start) or a passkey sign-in, and
+ *   sent with credentials on our requests. JS never sees a token; GET /auth/me says
  *   whether we're signed in.
  * - Mini App: initData is exchanged once at launch (POST
  *   /auth/telegram/miniapp) for a session token, kept in memory and
@@ -37,11 +38,21 @@ export interface MiniAppLoginResponse {
   expiresAt: string;
   absoluteExpiresAt: string;
   user: { telegram_id: string };
+  /** A member existed for this Telegram account before this login (a returning user) */
   isRegistered: boolean;
   /** The bot linked the wallet at this login (false: bot unreachable) */
   walletLinked: boolean;
   /** New wallets only: false = the bot can't message the user yet */
   canMessage: boolean | null;
+  /** Their CeyPass link (missing on an older backend); see lib/ceypass-gate.ts */
+  ceypass?: CeyPassLoginResult;
+  /**
+   * The bot's refusal code when joining this member's Telegram wallet to their
+   * app wallet failed (`telegram_wallet_busy`, `sender_not_allowed`, ...);
+   * null when it worked or there was nothing to join. Missing on an older
+   * backend (= null). See walletJoinErrorMessage.
+   */
+  walletJoinError?: string | null;
 }
 
 const MINIAPP_SESSION_KEY = "bitcoin-deepa-session";
@@ -61,7 +72,7 @@ let miniAppToken: string | null = null;
  * The backend itself said this browser has no web session (GET /auth/me or
  * another call answered 401, or logout was confirmed), as opposed to "still
  * checking" or "couldn't reach it". Only then can a login that starts here
- * be told apart from the session the browser already had (startWebLogin).
+ * be told apart from the session the browser already had (startCeyPassLogin).
  */
 let webSignedOutConfirmed = false;
 let webProbe: Promise<SessionSnapshot> | null = null;
@@ -282,7 +293,8 @@ export async function logoutSession(all = false): Promise<void> {
 }
 
 /**
- * Start "Log In with Telegram": a full-page redirect to Telegram and back.
+ * Start "Sign in with CeyPass": a full-page redirect to CeyPass and back. The
+ * web has no Telegram login: the Mini App signs in with its own initData.
  * The page it returns to doesn't ask for the passkey (lib/app-lock.ts), but
  * only when the backend had confirmed this browser was signed out: while
  * GET /auth/me is still loading or failed, the browser may still hold a
@@ -290,20 +302,52 @@ export async function logoutSession(all = false): Promise<void> {
  * session unlocked. Those logins return to the lock instead, as before.
  * ReloginPrompt (already signed in) also gets the lock, never the exemption.
  */
-export function startWebLogin(returnTo?: string, referralCode?: string): void {
+export function startCeyPassLogin(returnTo?: string): void {
   if (webSignedOutConfirmed && snapshot.status === "unauthenticated") markLoginStarted();
-  window.location.assign(webLoginUrl(returnTo, referralCode));
+  window.location.assign(ceyPassUrl({ returnTo }));
 }
 
-/** Where the web login starts (a full-page redirect to Telegram and back) */
-export function webLoginUrl(returnTo?: string, referralCode?: string): string {
+/** Where a CeyPass sign-in starts (connecting goes through useConnectCeyPass) */
+export function ceyPassUrl({ returnTo }: { returnTo?: string }): string {
   const params = new URLSearchParams();
   if (returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")) {
     params.set("return_to", returnTo);
   }
-  if (referralCode) params.set("ref", referralCode);
   const query = params.toString();
-  return `${API_BASE_URL}/auth/telegram/start${query ? `?${query}` : ""}`;
+  return `${API_BASE_URL}/auth/ceypass/start${query ? `?${query}` : ""}`;
+}
+
+/** The backend's ?ceypass_error= codes after connecting CeyPass, as user-facing text */
+/** A member who stopped sharing with us may connect only the CeyPass account they had */
+export const RECONNECT_SAME_ACCOUNT_MESSAGE =
+  "Connect the CeyPass account you used before. If you no longer have it, contact support.";
+
+export function ceyPassConnectMessage(code: string): string {
+  switch (code) {
+    case "ceypass_in_use":
+      return "That CeyPass account is already used by another Bitcoin Deepa account.";
+    case "ceypass_other_account":
+      return "Your account is already connected to a different CeyPass account.";
+    case "ceypass_reconnect_same_account":
+      return RECONNECT_SAME_ACCOUNT_MESSAGE;
+    case "telegram_not_linked":
+      return "Your Telegram account wasn't added to your CeyPass. Tap Connect CeyPass again and keep “Link Telegram” ticked.";
+    case "not_configured":
+      return "CeyPass isn't available right now.";
+    case "rate_limited":
+      return "Too many attempts. Please wait a minute and try again.";
+    case "passkey_required":
+      return "Unlock the app with your passkey, then try again.";
+    case "miniapp_reopen_required":
+      return "Close and reopen the app, then try again.";
+    case "ceypass_only_sign_in":
+      return "CeyPass is how you sign in to this account, so it can't be disconnected.";
+    case "attempt_expired":
+    case "bad_state":
+      return "That link expired. Please try again.";
+    default:
+      return "Couldn't connect CeyPass. Please try again.";
+  }
 }
 
 /** The backend's ?login_error= codes, as user-facing text */
@@ -317,13 +361,46 @@ export function loginErrorMessage(code: string | null): string | null {
       return "That login link expired. Please try again.";
     case "missing_telegram_id":
       return "Telegram didn't share your account ID. Please try again.";
+    case "missing_link_id":
+      return "CeyPass didn't share your account. Please try again.";
     case "not_configured":
-      return "Telegram login isn't available right now.";
+      return "That sign-in isn't available right now.";
+    case "ceypass_unavailable":
+      return "Sign in with CeyPass isn't available right now. Try again later.";
+    // An old "Sign in with Telegram" link: the web signs in with CeyPass now
+    case "telegram_web_login_removed":
+      return "Sign in with Telegram has moved. Sign in with CeyPass instead.";
     case "rate_limited":
       return "Too many attempts. Please wait a minute and try again.";
+    case "signed_out":
+      return "Your session ended. Sign in, then connect CeyPass from Settings.";
     default:
-      return "Couldn't sign you in with Telegram. Please try again.";
+      return "Couldn't sign you in. Please try again.";
   }
+}
+
+/**
+ * The Mini App's notice when the login couldn't join the member's Telegram
+ * wallet to their app wallet (login answer `walletJoinError`), or null when
+ * there's nothing to say. Only `telegram_wallet_busy` needs the member (a
+ * savings pot in the bot holds sats); the rest the backend retries at the
+ * next launch.
+ */
+export function walletJoinErrorMessage(
+  code: string | null | undefined
+): { title: string; description: string } | null {
+  if (!code) return null;
+  if (code === "telegram_wallet_busy") {
+    return {
+      title: "Finish linking your wallets",
+      description: "Withdraw your savings pot in the bot chat, then reopen the app.",
+    };
+  }
+  return {
+    title: "Your Telegram wallet isn't linked yet",
+    description:
+      "We couldn't link your Telegram wallet yet. We'll try again next time you open the app.",
+  };
 }
 
 // ---- "Returning user" flag (UX only, not a credential) ----

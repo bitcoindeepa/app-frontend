@@ -43,7 +43,8 @@ export interface P2pMe {
 /** Optional fields are left out by the bot when empty. */
 export interface P2pTransfer {
   id: string;
-  kind: "internal";
+  /** internal: to another member; invoice: a Lightning invoice paid (no `to`) */
+  kind: "internal" | "invoice";
   status: P2pTransferStatus;
   amount: number;
   /**
@@ -57,8 +58,49 @@ export interface P2pTransfer {
   error?: string;
   /** Until when it can be confirmed in the bot chat */
   confirm_by?: string;
+  /** Invoice payments: what the invoice says it is for */
+  description?: string;
+  /** Invoice payments: the routing fee paid, in sats, once paid */
+  fee?: number;
+  /** Invoice payments: proof of payment, once paid */
+  preimage?: string;
+  payment_hash?: string;
   created_at: string;
 }
+
+/** What a Lightning invoice asks for (POST /p2p/invoice/decode) */
+export interface DecodedInvoice {
+  amount: number;
+  description?: string;
+  payment_hash: string;
+  expires_at: string;
+  /** Above the per-payment limit: it can't be paid from the app */
+  over_limit: boolean;
+}
+
+/**
+ * A pasted or scanned invoice as the bot reads it: no spaces or line breaks,
+ * no "lightning:" prefix, lower case
+ */
+export function normalizeInvoice(input: string): string {
+  return input
+    .replace(/\s+/g, "")
+    .replace(/^lightning:/i, "")
+    .toLowerCase();
+}
+
+/**
+ * Has the shape of a bolt11 invoice (BOLT 11): `ln` + network (mainnet,
+ * testnet, signet or regtest) + an optional amount (digits, then m/u/n/p),
+ * the separator `1`, then at least a timestamp, signature and checksum
+ * (7 + 104 + 6 characters) in bech32's alphabet (no b, i, o or 1).
+ * Lower case: run it on normalizeInvoice's output. The bot checks the rest
+ * (checksum, signature, expiry, amount).
+ */
+const BOLT11 =
+  /^ln(?:bc|tb|tbs|bcrt)(?:[1-9][0-9]*[munp]?)?1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{117,}$/;
+
+export const looksLikeInvoice = (invoice: string) => BOLT11.test(invoice);
 
 export const FINAL_P2P_STATUSES: P2pTransferStatus[] = [
   "completed",
@@ -92,4 +134,12 @@ export function recipientLabel(r: P2pRecipient | undefined): string {
   if (!r) return "";
   if (r.name && r.username && r.name !== `@${r.username}`) return `${r.name} (@${r.username})`;
   return r.name || (r.username ? `@${r.username}` : String(r.telegram_id));
+}
+
+/**
+ * What the bot holds back to pay an invoice: the amount plus up to 2% for
+ * routing fees (the bot's AmountWithFeeReserve, rounded the same way)
+ */
+export function withFeeReserve(sats: number): number {
+  return Math.floor((sats * 100 + 97) / 98);
 }

@@ -27,6 +27,9 @@ vi.mock("@simplewebauthn/browser", async (original) => ({
   startRegistration: vi.fn(),
 }));
 
+const trackOnce = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/analytics/index", () => ({ track: vi.fn(), trackOnce }));
+
 startBackend();
 
 const authenticate = vi.mocked(startAuthentication);
@@ -97,6 +100,27 @@ describe("useP2pSend", () => {
       expect(sends[0].headers.get("X-Passkey-Assertion")).toMatch(/^[A-Za-z0-9_-]+$/);
       // the status screen can show the transfer without another request
       expect(queryClient.getQueryData(["p2p", "transfers", "tr_1"])).toEqual(transfer());
+    });
+
+    it("approves and sends from this tab's wallet (X-Wallet-Id)", async () => {
+      sessionStorage.setItem("bd:wallet", "w_tg");
+      backend("GET", "/passkey", PASSKEY);
+      const approvals = backend("POST", "/passkey/approve/options", {
+        challenge: "abc",
+        wallet: { id: "w_tg", kind: "telegram", label: "@main_account" },
+      });
+      const sends = backend("POST", "/p2p/send", transfer());
+      const { result } = renderHookWithClient(() => useP2pSend());
+
+      await act(() => result.current.mutateAsync(INPUT));
+
+      expect(approvals[0].headers.get("X-Wallet-Id")).toBe("w_tg");
+      expect(sends[0].headers.get("X-Wallet-Id")).toBe("w_tg");
+      expect(sends[0].body).toEqual(INPUT);
+      // the passkey only sees the WebAuthn options, not the wallet
+      expect(authenticate.mock.calls[0][0].optionsJSON).toEqual({ challenge: "abc" });
+      sessionStorage.clear();
+      localStorage.clear();
     });
 
     it("sends nothing when the member closes the passkey prompt", async () => {
@@ -264,6 +288,36 @@ describe("useP2pTransfer", () => {
     renderHookWithClient(() => useP2pTransfer(""));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(requests).toHaveLength(0);
+  });
+});
+
+describe("send_completed", () => {
+  beforeEach(async () => {
+    platform.current = telegramPlatform();
+    sessionStorage.clear();
+    trackOnce.mockReset();
+    await signInMiniApp();
+  });
+
+  it("waits until a send that was still processing completes", async () => {
+    backend("POST", "/p2p/send", transfer({ status: "processing" }));
+    backend("GET", "/p2p/transfers/tr_1", transfer({ status: "completed" }));
+    const { result } = renderSend();
+    await act(() => result.current.mutateAsync(INPUT));
+    expect(trackOnce).not.toHaveBeenCalled();
+
+    renderHookWithClient(() => useP2pTransfer("tr_1"));
+    await waitFor(() =>
+      expect(trackOnce).toHaveBeenCalledWith("send_completed", "tr_1", { visit: true })
+    );
+    expect(trackOnce).toHaveBeenCalledTimes(1);
+  });
+
+  it("isn't sent for a send that failed", async () => {
+    backend("POST", "/p2p/send", transfer({ status: "failed" }));
+    const { result } = renderSend();
+    await act(() => result.current.mutateAsync(INPUT));
+    expect(trackOnce).not.toHaveBeenCalled();
   });
 });
 

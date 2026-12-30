@@ -9,6 +9,10 @@ import { PullToRefresh } from "@/components/pull-to-refresh";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
 import { useSession } from "@/hooks/useSession";
+import { useAppLocked } from "@/components/passkey/AppLockBoundary";
+import { TelegramQuestionSheet } from "@/components/dashboard/TelegramQuestionSheet";
+import { AnalyticsConsentBanner } from "@/components/analytics/AnalyticsConsentBanner";
+import { WalletSetupSheet } from "@/components/dashboard/wallet/WalletSetup";
 import WalletLoading from "./loading";
 import ActivityLoading from "./activity/loading";
 import NewsLoading from "./news/loading";
@@ -25,6 +29,7 @@ import { PLAN_ICONS } from "@/components/dashboard/wallet/PlanSummaryCard";
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { sessionExpired, signingIn } = useAuthGuard();
   const { status } = useSession();
+  const appLocked = useAppLocked();
   const pathname = usePathname();
 
   // Warm the shared query cache as soon as any dashboard page mounts, not
@@ -80,6 +85,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   return (
     // Phone-width column, centered on a plain page on wider screens.
     <SheetsProvider>
+      {/* Web: "Already use Bitcoin Deepa in Telegram?", asked once */}
+      {!appLocked && status === "authenticated" && <TelegramQuestionSheet />}
+      {/* Analytics consent, a little while after they arrive; never over the lock */}
+      {!appLocked && status === "authenticated" && <AnalyticsConsentBanner />}
+      {/* Web: a money action before they chose a wallet (409 wallet_required) */}
+      {!appLocked && status === "authenticated" && <WalletSetupSheet />}
       {/* The passkey lock (AppLockBoundary) wraps every route in the root providers */}
       <div className="bg-background min-h-app relative mx-auto flex w-full max-w-[440px] flex-col overflow-x-clip px-4 transition-colors duration-300">
         <AppHeader />

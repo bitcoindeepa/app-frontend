@@ -12,6 +12,7 @@ import { useSession } from "@/hooks/useSession";
 import { usePasskeyApproval } from "@/hooks/query/usePasskey";
 import fetchy from "@/lib/fetchy";
 import { queryKeys } from "@/lib/query-keys";
+import { track } from "@/lib/analytics";
 
 export type SellStatus =
   | "QUOTED"
@@ -41,6 +42,11 @@ export interface SellOrder {
   failureReason: string | null;
   createdAt: string;
   completedAt: string | null;
+  /**
+   * The wallet the sale is from; null for a sale from before wallets (the
+   * member's primary wallet). /sell/orders lists every wallet's sales.
+   */
+  walletId?: string | null;
   /** While COLLECTING: the user approves the payment of the sats */
   collect: SellCollect | null;
 }
@@ -192,6 +198,7 @@ export function useRefreshWhenSalesSettle(sales: SellOrder[]) {
   }, [settled, queryClient]);
 }
 
+/** A sale from this tab's wallet (fetchy's X-Wallet-Id): it collects from that wallet */
 export function useSellQuote() {
   return useMutation({
     mutationFn: (sats: number) => fetchy.post<SellOrder>("/sell/quote", { sats }),
@@ -216,6 +223,7 @@ function useInvalidateAfterSale() {
 /**
  * Pay a confirmed sale from the app, as the signed-in user. 401
  * relogin_required: the bot hasn't linked the user yet, so log in again.
+ * The sats leave from the sale's own wallet, whatever this tab works with.
  */
 export function usePaySell(id: string) {
   const refresh = useInvalidateAfterSale();
@@ -226,7 +234,11 @@ export function usePaySell(id: string) {
       const headers = await approve({ action: "sell_pay", order_id: id });
       return fetchy.post<SellOrder>(`/sell/orders/${id}/pay`, undefined, { headers });
     },
-    onSuccess: (order) => refresh(order),
+    onSuccess: (order) => {
+      // No amount or order id.
+      track("sale_confirmed");
+      refresh(order);
+    },
     onError: () => refresh(),
   });
 }

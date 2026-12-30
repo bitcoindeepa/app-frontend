@@ -5,20 +5,24 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { useWalletSummary } from "@/hooks/query/useWalletSummary";
+import { useMoneyWallet, walletInText } from "@/hooks/query/useWallets";
 import { TELEGRAM_BOT_URL } from "@/lib/constants";
 import { fmtSatsUnit, fmtSats } from "@/lib/formatters";
 import { usePlatform } from "@/platform";
 
 /**
- * "You have 6,443,655 sats movable ⓘ" under a sell/send amount. The ⓘ opens
- * a breakdown of the wallet: what can move, what sits in savings pots (each
- * pot) and what's still being sent.
+ * "You have 6,443,655 sats movable ⓘ" under a sell/send amount, with "in
+ * @main_account" when the member has several wallets (the sats leave from
+ * that one only). The ⓘ opens a breakdown of the wallet: what can move, what
+ * sits in savings pots (each pot) and what's still being sent.
  */
 export function MovableHint({ movableSats }: { movableSats: number }) {
   const [open, setOpen] = useState(false);
+  const wallet = useMoneyWallet();
   return (
     <>
       You have <span className="num">{fmtSats(movableSats)}</span> sats movable
+      {wallet && ` in ${walletInText(wallet)}`}
       <button
         type="button"
         onClick={() => setOpen(true)}

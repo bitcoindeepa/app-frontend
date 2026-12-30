@@ -425,45 +425,41 @@ describe("session changes", () => {
   });
 });
 
-describe("web login", () => {
-  it("starts at the backend", async () => {
+describe("web login errors", () => {
+  it.each([
+    [null, null],
+    ["", null],
+    ["cancelled", "Login was cancelled. Try again when you're ready."],
+    ["attempt_expired", "That login link expired. Please try again."],
+    ["bad_state", "That login link expired. Please try again."],
+    ["missing_telegram_id", "Telegram didn't share your account ID. Please try again."],
+    ["missing_link_id", "CeyPass didn't share your account. Please try again."],
+    ["not_configured", "That sign-in isn't available right now."],
+    ["ceypass_unavailable", "Sign in with CeyPass isn't available right now. Try again later."],
+    ["rate_limited", "Too many attempts. Please wait a minute and try again."],
+    ["signed_out", "Your session ended. Sign in, then connect CeyPass from Settings."],
+    [
+      "telegram_web_login_removed",
+      "Sign in with Telegram has moved. Sign in with CeyPass instead.",
+    ],
+    ["<script>alert(1)</script>", "Couldn't sign you in. Please try again."],
+  ])("explains the login error %j", async (code, message) => {
     const auth = await loadAuth();
-    expect(auth.webLoginUrl()).toBe(`${API}/auth/telegram/start`);
+    expect(auth.loginErrorMessage(code)).toBe(message);
   });
+});
 
-  it("asks to come back to a page of this app", async () => {
-    const auth = await loadAuth();
-    expect(auth.webLoginUrl("/dashboard/sell?x=1")).toBe(
-      `${API}/auth/telegram/start?return_to=%2Fdashboard%2Fsell%3Fx%3D1`
-    );
-  });
-
-  it.each(["https://evil.example", "//evil.example", "evil.example", "javascript:alert(1)"])(
-    "doesn't ask to come back to %s",
-    async (returnTo) => {
-      const auth = await loadAuth();
-      expect(auth.webLoginUrl(returnTo)).toBe(`${API}/auth/telegram/start`);
-    }
-  );
-
-  it("passes the referral code on", async () => {
-    const auth = await loadAuth();
-    expect(auth.webLoginUrl(undefined, "FRIEND7")).toBe(`${API}/auth/telegram/start?ref=FRIEND7`);
-    expect(auth.webLoginUrl("/dashboard", "FRIEND7")).toBe(
-      `${API}/auth/telegram/start?return_to=%2Fdashboard&ref=FRIEND7`
-    );
-  });
-
-  it("marks the login as started once the backend said this browser is signed out, then leaves for Telegram", async () => {
+describe("Sign in with CeyPass", () => {
+  it("marks the login as started once the backend said this browser is signed out, then leaves for CeyPass", async () => {
     const auth = await loadAuth();
     fetchMock.mockResolvedValue(json(401, { message: "Unauthorized" }));
     await auth.refreshWebSession();
     const assign = vi.fn();
     vi.stubGlobal("location", { assign });
-    auth.startWebLogin("/dashboard");
+    auth.startCeyPassLogin("/dashboard");
     expect(Number(sessionStorage.getItem("bitcoin-deepa-login-started"))).toBeGreaterThan(0);
     expect(assign).toHaveBeenCalledExactlyOnceWith(
-      `${API}/auth/telegram/start?return_to=%2Fdashboard`
+      `${API}/auth/ceypass/start?return_to=%2Fdashboard`
     );
   });
 
@@ -483,25 +479,33 @@ describe("web login", () => {
       await before(auth);
       const assign = vi.fn();
       vi.stubGlobal("location", { assign });
-      auth.startWebLogin("/dashboard");
+      auth.startCeyPassLogin("/dashboard");
       expect(sessionStorage.getItem("bitcoin-deepa-login-started")).toBeNull();
       expect(assign).toHaveBeenCalledOnce();
     }
   );
 
+  it.each(["https://evil.example", "//evil.example", "javascript:alert(1)"])(
+    "doesn't ask to come back to %s",
+    async (returnTo) => {
+      const auth = await loadAuth();
+      expect(auth.ceyPassUrl({ returnTo })).toBe(`${API}/auth/ceypass/start`);
+    }
+  );
+
   it.each([
-    [null, null],
-    ["", null],
-    ["cancelled", "Login was cancelled. Try again when you're ready."],
-    ["attempt_expired", "That login link expired. Please try again."],
-    ["bad_state", "That login link expired. Please try again."],
-    ["missing_telegram_id", "Telegram didn't share your account ID. Please try again."],
-    ["not_configured", "Telegram login isn't available right now."],
-    ["rate_limited", "Too many attempts. Please wait a minute and try again."],
-    ["<script>alert(1)</script>", "Couldn't sign you in with Telegram. Please try again."],
-  ])("explains the login error %j", async (code, message) => {
+    ["ceypass_in_use", "That CeyPass account is already used by another Bitcoin Deepa account."],
+    ["ceypass_other_account", "Your account is already connected to a different CeyPass account."],
+    [
+      "ceypass_reconnect_same_account",
+      "Connect the CeyPass account you used before. If you no longer have it, contact support.",
+    ],
+    ["bad_state", "That link expired. Please try again."],
+    ["passkey_required", "Unlock the app with your passkey, then try again."],
+    ["<b>x</b>", "Couldn't connect CeyPass. Please try again."],
+  ])("explains the connect error %j", async (code, message) => {
     const auth = await loadAuth();
-    expect(auth.loginErrorMessage(code)).toBe(message);
+    expect(auth.ceyPassConnectMessage(code)).toBe(message);
   });
 });
 
@@ -514,5 +518,35 @@ describe("the returning-member flag", () => {
     expect(auth.getIsExistingUserFromStorage()).toBe(true);
     auth.clearIsExistingUserInStorage();
     expect(auth.getIsExistingUserFromStorage()).toBe(false);
+  });
+});
+
+describe("walletJoinErrorMessage", () => {
+  it("asks a member whose savings pot blocks the join to withdraw it in the bot chat", async () => {
+    const auth = await loadAuth();
+    expect(auth.walletJoinErrorMessage("telegram_wallet_busy")).toEqual({
+      title: "Finish linking your wallets",
+      description: "Withdraw your savings pot in the bot chat, then reopen the app.",
+    });
+  });
+
+  it.each([
+    "sender_not_allowed",
+    "telegram_in_use",
+    "account_has_telegram",
+    "account_not_found",
+    "wallet_unavailable",
+    "unavailable",
+    "something_new",
+  ])("says it'll try again next time for %s", async (code) => {
+    const auth = await loadAuth();
+    expect(auth.walletJoinErrorMessage(code)?.description).toBe(
+      "We couldn't link your Telegram wallet yet. We'll try again next time you open the app."
+    );
+  });
+
+  it.each([null, undefined, ""])("says nothing for %j", async (code) => {
+    const auth = await loadAuth();
+    expect(auth.walletJoinErrorMessage(code)).toBeNull();
   });
 });

@@ -1,10 +1,8 @@
 "use client";
 
 import { environmentManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { HapticsLayer, PlatformProvider } from "@/platform";
+import { HapticsLayer, PlatformProvider, usePlatform } from "@/platform";
 import { useRegisterUser } from "@/hooks/useRegisterUser";
-import { useRegisterTelegramUser } from "@/hooks/query/useRegisterTelegramUser";
-import { usePlatform } from "@/platform";
 import { ToastProvider } from "@/components/ui/toast";
 import { ConfirmHost } from "@/components/ui/confirm-dialog";
 import { OfflineBanner } from "@/components/offline-banner";
@@ -12,16 +10,18 @@ import { SwipeClickGuard } from "@/components/swipe-click-guard";
 import { useBotWalletInit } from "@/hooks/useBotWalletInit";
 import { useToast } from "@/components/ui/toast";
 import { TELEGRAM_BOT_URL } from "@/lib/constants";
-import { onIdentityChange } from "@/lib/auth";
+import { onIdentityChange, walletJoinErrorMessage } from "@/lib/auth";
+import { CeyPassGate } from "@/components/auth/CeyPassGate";
+import { Analytics } from "@/components/analytics/Analytics";
+import { useResetOnWalletPick } from "@/hooks/query/useWallets";
+import { PushSync } from "@/components/push/PushSync";
 import { AppLockBoundary } from "@/components/passkey/AppLockBoundary";
 import ThemeProvider from "./theme";
 
-// Registers/refreshes the Telegram user on launch (and after the session
-// ends), whichever route it lands on.
+// Signs the Telegram user in on launch (and after the session ends),
+// whichever route it lands on. The login also registers them.
 function RegisterUserOnLaunch() {
-  const launch = usePlatform().launch;
   useRegisterUser();
-  useRegisterTelegramUser(launch?.initData, launch?.raw);
   return null;
 }
 
@@ -30,21 +30,33 @@ function RegisterUserOnLaunch() {
 function BotWalletOnLaunch() {
   const toast = useToast();
   const platform = usePlatform();
-  useBotWalletInit(() =>
-    toast({
-      title: "Get updates from the bot",
-      description: (
-        <button
-          type="button"
-          className="text-primary font-semibold underline"
-          onClick={() => platform.openTelegramLink(TELEGRAM_BOT_URL)}
-        >
-          Open the bot and press Start
-        </button>
-      ),
-      timeout: 15_000,
-    })
+  useBotWalletInit(
+    () =>
+      toast({
+        title: "Get updates from the bot",
+        description: (
+          <button
+            type="button"
+            className="text-primary font-semibold underline"
+            onClick={() => platform.openTelegramLink(TELEGRAM_BOT_URL)}
+          >
+            Open the bot and press Start
+          </button>
+        ),
+        timeout: 15_000,
+      }),
+    // The login couldn't join their Telegram wallet to their app wallet
+    (code) => {
+      const notice = walletJoinErrorMessage(code);
+      if (notice) toast({ ...notice, timeout: 15_000 });
+    }
   );
+  return null;
+}
+
+/** This tab picked another wallet: drop the old one's data */
+function WalletPickReset() {
+  useResetOnWalletPick();
   return null;
 }
 
@@ -99,15 +111,26 @@ export default function Providers({ children }: { children: React.ReactNode }) {
         <QueryClientProvider client={queryClient}>
           {/* Needs the query client (useSession). */}
           <RegisterUserOnLaunch />
+          <WalletPickReset />
+          {/* Web / PWA: this device's push subscription follows the member */}
+          <PushSync />
           <ToastProvider>
             <BotWalletOnLaunch />
             <OfflineBanner />
-            {/* Every route, not only /dashboard: verification and payment
-                pages show the member's data too */}
-            <AppLockBoundary>
-              {children}
-              <ConfirmHost />
-            </AppLockBoundary>
+            {/* Mini App: replaces the app while CeyPass is required and not connected.
+                Outside the passkey lock: an on-hold member can't call the passkey routes,
+                so the lock would keep them from the screen that says why */}
+            <CeyPassGate>
+              {/* Every route, not only /dashboard: verification and payment
+                  pages show the member's data too */}
+              <AppLockBoundary>{children}</AppLockBoundary>
+            </CeyPassGate>
+            {/* Beside both (the gate's screens confirm too): while locked,
+                PasskeyLock makes its dialog inert like anything else in <body> */}
+            <ConfirmHost />
+            {/* Consent and page views for GA, PostHog and the Meta Pixel; the
+                banner itself is in the dashboard layout, under the passkey lock */}
+            <Analytics />
           </ToastProvider>
         </QueryClientProvider>
       </ThemeProvider>

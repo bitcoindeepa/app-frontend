@@ -227,6 +227,37 @@ describe("ReceiveSheet", () => {
     }
   });
 
+  it("reads the balance again when it's paid after going back to the form", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      wallet();
+      const summaries = backend("GET", "/transaction/dca-summary", walletSummary());
+      let now: ReceiveStatus["status"] = "pending";
+      const checks = backend("GET", `/p2p/invoice/${HASH}`, () => Response.json(status(now)));
+      const { user } = await open();
+      await create(user);
+      await waitFor(() => expect(checks).toHaveLength(1));
+
+      await user.click(screen.getByRole("button", { name: "Back" }));
+      expect(createButton()).toBeTruthy();
+      const before = summaries.length;
+      const asked = checks.length;
+      now = "paid";
+      await vi.advanceTimersByTimeAsync(31_000);
+
+      await waitFor(() => expect(checks.length).toBeGreaterThan(asked));
+      await waitFor(() => expect(summaries.length).toBe(before + 1));
+      // The form stays as it is, with nothing to celebrate
+      expect(createButton()).toBeTruthy();
+      expect(celebrate).not.toHaveBeenCalled();
+      const settled = checks.length;
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(checks).toHaveLength(settled);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each([
     ["the wallet was switched", 404, 3_000_000],
     ["it expired and checks fail", 503, 40_000],

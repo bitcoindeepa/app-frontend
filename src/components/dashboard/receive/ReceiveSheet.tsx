@@ -54,10 +54,13 @@ export default function ReceiveSheet({
   const { currentBtcPrice } = useWalletMetrics();
 
   const [invoice, setInvoice] = useState<ReceiveInvoice | null>(null);
+  const [left, setLeft] = useState<ReceiveInvoice | null>(null);
   const [memo, setMemo] = useState("");
   const [error, setError] = useState<string>();
   const [renewOpen, setRenewOpen] = useState(false);
   const check = useReceiveStatus(invoice, open);
+  // The last one they went back from can still be paid: watched like a closed sheet's
+  useReceiveStatus(left, false);
   const status = check.data?.status ?? "pending";
   const secondsLeft = useSecondsLeft(invoice?.expires_at);
 
@@ -102,6 +105,7 @@ export default function ReceiveSheet({
 
   const back = () => {
     haptic.select();
+    setLeft(invoice);
     setInvoice(null);
   };
 

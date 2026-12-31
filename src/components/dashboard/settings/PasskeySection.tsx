@@ -9,17 +9,17 @@ import {
   useAddPasskey,
   usePasskeyStatus,
   useRemovePasskey,
-  useSetLockOnOpen,
+  useSetAskOnOpen,
 } from "@/hooks/query/usePasskey";
-import { locksOnOpen } from "@/lib/app-lock";
+import { useAskOnOpen } from "@/hooks/useAppLock";
 import { passkeyCancelled, passkeyErrorMessage } from "@/lib/passkey";
 import { haptic, usePlatform } from "@/platform";
 import { Icon } from "./icons";
 
 /**
  * Passkey lock settings. Web/PWA: add, see and remove passkeys, and choose
- * whether the app asks for one when it opens (off by default; sends and sale
- * payments ask either way). Inside
+ * whether the app asks for one when it opens in this browser (off by default;
+ * sends and sale payments ask either way). Inside
  * Telegram passkeys can't run, so it points to Telegram's own passcode lock.
  */
 export function PasskeySection() {
@@ -28,7 +28,8 @@ export function PasskeySection() {
   const { data } = usePasskeyStatus();
   const add = useAddPasskey();
   const remove = useRemovePasskey();
-  const setLockOnOpen = useSetLockOnOpen();
+  const setAskOnOpen = useSetAskOnOpen();
+  const askOnOpen = useAskOnOpen();
 
   if (!data) return null;
 
@@ -72,8 +73,8 @@ export function PasskeySection() {
     });
   };
 
-  const toggleLockOnOpen = (on: boolean) => {
-    setLockOnOpen.mutate(on, {
+  const toggleAskOnOpen = (on: boolean) => {
+    setAskOnOpen.mutate(on, {
       onSuccess: () => {
         haptic.notify("success");
         toast({
@@ -138,9 +139,9 @@ export function PasskeySection() {
               after={
                 <Switch
                   label="Ask for your passkey when opening the app"
-                  checked={setLockOnOpen.isPending ? setLockOnOpen.variables : locksOnOpen(data)}
-                  disabled={setLockOnOpen.isPending}
-                  onCheckedChange={toggleLockOnOpen}
+                  checked={setAskOnOpen.isPending ? setAskOnOpen.variables : askOnOpen}
+                  disabled={setAskOnOpen.isPending}
+                  onCheckedChange={toggleAskOnOpen}
                 />
               }
             />

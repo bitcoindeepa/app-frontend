@@ -53,7 +53,6 @@ const PASSKEY = {
   enabled: true,
   unlocked: true,
   available: true,
-  lock_on_open: true,
   passkeys: [],
 };
 

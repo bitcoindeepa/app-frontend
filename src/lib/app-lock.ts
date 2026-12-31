@@ -4,7 +4,7 @@
  * Mini App is never locked. The app locks itself:
  * - on every launch (a page load starts locked) and when it comes back after
  *   RELOCK_AFTER_MS in the background, if the member asks for the passkey
- *   when the app opens (GET /passkey `lock_on_open`, off by default)
+ *   when the app opens ("Ask when opening the app", off by default)
  * - when the backend answers 403 passkey_required (fetchy calls
  *   passkeyRequired), e.g. the 12 h unlock ran out mid-session or a bank
  *   account change with the prompt on open turned off
@@ -17,15 +17,13 @@
  * accounts, passkey changes) still asks for it; the app locks again as usual
  * after RELOCK_AFTER_MS in the background or on the next launch.
  *
- * `bitcoin-deepa-passkey-on` (localStorage) only remembers that this device
- * should lock on launch (a passkey and the prompt on open), so the lock
- * screen shows at once instead of flashing balances while GET /passkey
- * loads. It's a UX hint: the backend still refuses money-moving calls from
- * a locked session.
+ * "Ask when opening the app" lives in this browser only (localStorage
+ * `bitcoin-deepa-ask-on-open`): it only decides whether the lock screen
+ * shows. The backend still refuses money-moving calls from a locked session.
  */
 
 export const RELOCK_AFTER_MS = 60_000;
-const HINT_KEY = "bitcoin-deepa-passkey-on";
+const ASK_KEY = "bitcoin-deepa-ask-on-open";
 const LOGIN_KEY = "bitcoin-deepa-login-started";
 /** A login that started longer ago than this doesn't count (the backend's attempt lasts 10 min) */
 const LOGIN_MAX_AGE_MS = 10 * 60_000;
@@ -114,24 +112,18 @@ export function clearLaunchLock(): void {
   emit();
 }
 
-/** Whether this status means "ask for the passkey when the app opens" */
-export const locksOnOpen = (status: { enabled: boolean; lock_on_open?: boolean }): boolean =>
-  // An older backend without the setting always asked
-  status.enabled && status.lock_on_open !== false;
-
-export function readPasskeyHint(): boolean {
+/** "Ask when opening the app", for this browser (off unless turned on) */
+export function readAskOnOpen(): boolean {
   try {
-    return localStorage.getItem(HINT_KEY) === "true";
+    return localStorage.getItem(ASK_KEY) === "true";
   } catch {
     return false;
   }
 }
 
-export function writePasskeyHint(on: boolean): void {
-  try {
-    if (on) localStorage.setItem(HINT_KEY, "true");
-    else localStorage.removeItem(HINT_KEY);
-  } catch {
-    // Storage blocked: the lock still shows once GET /passkey answers
-  }
+/** Throws when storage is blocked: the setting can't be kept */
+export function writeAskOnOpen(on: boolean): void {
+  if (on) localStorage.setItem(ASK_KEY, "true");
+  else localStorage.removeItem(ASK_KEY);
+  emit();
 }

@@ -12,9 +12,9 @@ import {
   getAppLockSnapshot,
   lockApp,
   passkeyRequired,
-  readPasskeyHint,
+  readAskOnOpen,
   unlockApp,
-  writePasskeyHint,
+  writeAskOnOpen,
 } from "@/lib/app-lock";
 import { useAppLock } from "@/hooks/useAppLock";
 
@@ -24,12 +24,11 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
 startBackend();
 
-/** GET /passkey: a member with a passkey who is asked for it when the app opens */
+/** GET /passkey: a member with a passkey */
 const passkey = (over: Partial<PasskeyStatus> = {}): PasskeyStatus => ({
   enabled: true,
   unlocked: false,
   available: true,
-  lock_on_open: true,
   passkeys: [
     { id: "pk_1", name: "iPhone", created_at: "2026-11-01T00:00:00Z", last_used_at: null },
   ],
@@ -44,10 +43,10 @@ async function open(status: PasskeyStatus) {
   return { ...view, requests };
 }
 
-/** A launch: the app has just been opened, and starts locked */
+/** A launch, with “Ask when opening the app” on: starts locked */
 function freshLaunch() {
-  localStorage.clear();
   act(() => {
+    writeAskOnOpen(true);
     unlockApp();
     lockApp();
   });
@@ -92,9 +91,7 @@ describe("useAppLock", () => {
     });
 
     it("doesn't lock for a member without a passkey", async () => {
-      const { result } = await open(
-        passkey({ enabled: false, unlocked: true, lock_on_open: false, passkeys: [] })
-      );
+      const { result } = await open(passkey({ enabled: false, unlocked: true, passkeys: [] }));
       expect(result.current).toBe(false);
     });
 
@@ -105,48 +102,46 @@ describe("useAppLock", () => {
 
     it("doesn't lock while signed out", async () => {
       signOut();
-      writePasskeyHint(true);
+      writeAskOnOpen(true);
       const { result } = renderHookWithClient(() => useAppLock());
       expect(result.current).toBe(false);
     });
   });
 
   describe("before the backend has answered", () => {
-    it("trusts this device's hint, so balances don't flash before the lock", () => {
-      writePasskeyHint(true);
+    it("trusts this browser's setting, so balances don't flash before the lock", () => {
+      writeAskOnOpen(true);
       backend("GET", "/passkey", () => new Promise<Response>(() => {}) as never);
       const { result } = renderHookWithClient(() => useAppLock());
       expect(result.current).toBe(true);
     });
 
-    it("isn't locked without the hint", () => {
+    it("isn't locked with the setting off", () => {
+      writeAskOnOpen(false);
       backend("GET", "/passkey", () => new Promise<Response>(() => {}) as never);
       const { result } = renderHookWithClient(() => useAppLock());
       expect(result.current).toBe(false);
     });
 
-    it("keeps the hint in step with the backend's answer", async () => {
-      await open(passkey());
-      expect(readPasskeyHint()).toBe(true);
-
-      freshLaunch();
-      writePasskeyHint(true);
-      const { result } = await open(passkey({ lock_on_open: false }));
-      expect(readPasskeyHint()).toBe(false);
+    it("turns the setting off once the member has no passkey", async () => {
+      const { result } = await open(passkey({ enabled: false, unlocked: true, passkeys: [] }));
+      await waitFor(() => expect(readAskOnOpen()).toBe(false));
       expect(result.current).toBe(false);
     });
   });
 
   describe("with “Ask when opening the app” off", () => {
+    beforeEach(() => act(() => writeAskOnOpen(false)));
+
     it("doesn't lock on launch, and drops the launch lock", async () => {
-      const { result } = await open(passkey({ lock_on_open: false }));
+      const { result } = await open(passkey());
       expect(result.current).toBe(false);
       expect(getAppLockSnapshot()).toBe(false);
     });
 
     it("doesn't lock after a minute in the background", async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
-      const { result } = await open(passkey({ lock_on_open: false }));
+      const { result } = await open(passkey());
       setVisibility("hidden");
       vi.setSystemTime(Date.now() + 5 * 60_000);
       setVisibility("visible");
@@ -154,7 +149,7 @@ describe("useAppLock", () => {
     });
 
     it("still locks when the backend answers 403 passkey_required", async () => {
-      const { result, requests } = await open(passkey({ lock_on_open: false }));
+      const { result, requests } = await open(passkey());
       expect(requests).toHaveLength(1);
 
       act(() => passkeyRequired());
@@ -212,7 +207,7 @@ describe("useAppLock", () => {
       signOut();
       platform.current = telegramPlatform();
       await signInMiniApp();
-      writePasskeyHint(true);
+      writeAskOnOpen(true);
       const { result } = await open(passkey());
       expect(result.current).toBe(false);
 

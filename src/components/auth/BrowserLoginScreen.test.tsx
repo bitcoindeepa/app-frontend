@@ -8,7 +8,7 @@ import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
 import { signOut } from "@/test/session";
 import { getSessionSnapshot } from "@/lib/auth";
-import { getAppLockSnapshot, lockApp, readPasskeyHint } from "@/lib/app-lock";
+import { getAppLockSnapshot, lockApp } from "@/lib/app-lock";
 import BrowserLoginScreen from "@/components/auth/BrowserLoginScreen";
 
 vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
@@ -162,7 +162,6 @@ describe("BrowserLoginScreen", () => {
       expect(authenticate).toHaveBeenCalledExactlyOnceWith({ optionsJSON: { challenge: "abc" } });
       expect(logins[0].body).toEqual({ attempt_id: "att_1", response: ASSERTION });
       expect(getAppLockSnapshot()).toBe(false);
-      expect(readPasskeyHint()).toBe(true);
       expect(screen.queryByRole("alert")).toBeNull();
     });
 

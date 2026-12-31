@@ -10,7 +10,7 @@ import {
 import { useSession } from "@/hooks/useSession";
 import fetchy from "@/lib/fetchy";
 import { queryKeys } from "@/lib/query-keys";
-import { locksOnOpen, unlockApp, writePasskeyHint } from "@/lib/app-lock";
+import { unlockApp, writeAskOnOpen } from "@/lib/app-lock";
 import { deviceName, PasskeyStepError } from "@/lib/passkey";
 import type { WalletView } from "@/hooks/query/useWallets";
 import { usePlatform } from "@/platform";
@@ -31,11 +31,6 @@ export interface PasskeyStatus {
   unlocked: boolean;
   /** Passkeys work here: a web session (never inside Telegram) */
   available: boolean;
-  /**
-   * Ask for the passkey when the app opens (the member's setting, off by
-   * default). Sends and sale payments ask either way.
-   */
-  lock_on_open: boolean;
   passkeys: PasskeyView[];
 }
 
@@ -65,7 +60,6 @@ function usePasskeyMutation<V>(mutationFn: (vars: V) => Promise<PasskeyStatus>) 
     scope: { id: "passkey" },
     onSuccess: (status) => {
       queryClient.setQueryData(queryKeys.passkey, status);
-      writePasskeyHint(locksOnOpen(status));
       if (status.unlocked) unlockApp();
     },
   });
@@ -94,17 +88,21 @@ async function unlockSession(): Promise<PasskeyStatus> {
 export const useUnlockWithPasskey = () => usePasskeyMutation(unlockSession);
 
 /**
- * Ask (or not) for the passkey when the app opens. Turning it off needs this
- * session unlocked, so it unlocks first when it isn't.
+ * Ask (or not) for the passkey when the app opens, in this browser. Turning
+ * it off always asks for the passkey first: switching off a lock needs the
+ * member, not just their open browser.
  */
-export function useSetLockOnOpen() {
+export function useSetAskOnOpen() {
   const queryClient = useQueryClient();
-  return usePasskeyMutation(async (lockOnOpen: boolean) => {
-    if (!lockOnOpen) {
-      const current = await queryClient.fetchQuery(passkeyStatusOptions());
-      if (!current.unlocked) await unlockSession();
-    }
-    return fetchy.patch<PasskeyStatus>("/passkey/settings", { lock_on_open: lockOnOpen });
+  return useMutation({
+    scope: { id: "passkey" },
+    mutationFn: async (on: boolean) => {
+      if (!on) {
+        queryClient.setQueryData(queryKeys.passkey, await unlockSession());
+        unlockApp();
+      }
+      writeAskOnOpen(on);
+    },
   });
 }
 
@@ -153,7 +151,6 @@ export function usePasskeyApproval() {
           if (!ok) throw new PasskeyStepError("You need a passkey to continue.", true);
           status = await registerPasskey();
           queryClient.setQueryData(queryKeys.passkey, status);
-          writePasskeyHint(locksOnOpen(status));
           unlockApp();
         }
         // `wallet` is for the screens ("From …"), not for the browser's passkey prompt

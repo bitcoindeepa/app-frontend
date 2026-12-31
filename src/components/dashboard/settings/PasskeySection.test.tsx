@@ -7,7 +7,7 @@ import { telegramPlatform, setPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
 import { signInMiniApp, signInWeb, signOut } from "@/test/session";
-import { unlockApp } from "@/lib/app-lock";
+import { unlockApp, writeAskOnOpen } from "@/lib/app-lock";
 import { PasskeySection } from "@/components/dashboard/settings/PasskeySection";
 
 vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
@@ -72,11 +72,7 @@ describe("PasskeySection", () => {
   describe("without a passkey", () => {
     it("offers to set one up, with the prompt on open off", async () => {
       backend("POST", "/passkey/register/options", { challenge: "reg" });
-      const registered = backend(
-        "POST",
-        "/passkey/register",
-        passkeyStatus({ lock_on_open: false })
-      );
+      const registered = backend("POST", "/passkey/register", passkeyStatus());
       const { user } = await open(noPasskey());
       expect(screen.getByText("Add a passkey")).toBeTruthy();
       expect(screen.queryByRole("switch")).toBeNull();
@@ -192,67 +188,42 @@ describe("PasskeySection", () => {
   });
 
   describe("“Ask when opening the app”", () => {
-    it("shows the member's setting", async () => {
-      await open(passkeyStatus({ lock_on_open: false }));
+    it("is off until turned on, without a passkey prompt", async () => {
+      const { user } = await open();
       expect(lockSwitch().getAttribute("aria-checked")).toBe("false");
+
+      await user.click(lockSwitch());
+
+      expect(await screen.findByText("We'll ask when you open the app")).toBeTruthy();
+      expect(lockSwitch().getAttribute("aria-checked")).toBe("true");
+      expect(authenticate).not.toHaveBeenCalled();
     });
 
-    it("turns off, and says sending and selling still ask", async () => {
-      const settings = backend(
-        "PATCH",
-        "/passkey/settings",
-        passkeyStatus({ lock_on_open: false })
-      );
+    it("asks for the passkey to turn off, and says sending and selling still ask", async () => {
+      act(() => writeAskOnOpen(true));
+      backend("POST", "/passkey/unlock/options", { challenge: "unlock" });
+      backend("POST", "/passkey/unlock", passkeyStatus());
       const { user } = await open();
 
       await user.click(lockSwitch());
 
       expect(await screen.findByText("We won't ask when you open the app")).toBeTruthy();
       expect(screen.getByText("Sending and selling still need your passkey.")).toBeTruthy();
-      expect(settings[0].body).toEqual({ lock_on_open: false });
       expect(lockSwitch().getAttribute("aria-checked")).toBe("false");
-      // unlocked already, so no prompt was needed
-      expect(authenticate).not.toHaveBeenCalled();
-    });
-
-    it("asks for the passkey first when this session is locked", async () => {
-      backend("POST", "/passkey/unlock/options", { challenge: "unlock" });
-      backend("POST", "/passkey/unlock", passkeyStatus({ unlocked: true }));
-      backend("PATCH", "/passkey/settings", passkeyStatus({ lock_on_open: false }));
-      const { user } = await open(passkeyStatus({ unlocked: false }));
-
-      await user.click(lockSwitch());
-
-      expect(await screen.findByText("We won't ask when you open the app")).toBeTruthy();
       expect(authenticate).toHaveBeenCalledTimes(1);
     });
 
     it("stays on when that passkey prompt is closed", async () => {
+      act(() => writeAskOnOpen(true));
       backend("POST", "/passkey/unlock/options", { challenge: "unlock" });
-      const settings = backend(
-        "PATCH",
-        "/passkey/settings",
-        passkeyStatus({ lock_on_open: false })
-      );
       authenticate.mockRejectedValue(notAllowed());
-      const { user } = await open(passkeyStatus({ unlocked: false }));
+      const { user } = await open();
 
       await user.click(lockSwitch());
 
       await waitFor(() => expect(authenticate).toHaveBeenCalled());
       await waitFor(() => expect(lockSwitch().getAttribute("aria-checked")).toBe("true"));
-      expect(settings).toHaveLength(0);
       expect(screen.queryByText("Couldn't change it")).toBeNull();
-    });
-
-    it("turns back on", async () => {
-      const settings = backend("PATCH", "/passkey/settings", passkeyStatus({ lock_on_open: true }));
-      const { user } = await open(passkeyStatus({ lock_on_open: false }));
-
-      await user.click(lockSwitch());
-
-      expect(await screen.findByText("We'll ask when you open the app")).toBeTruthy();
-      expect(settings[0].body).toEqual({ lock_on_open: true });
     });
   });
 

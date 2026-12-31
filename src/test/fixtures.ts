@@ -11,7 +11,6 @@ export const passkeyStatus = (over: Partial<PasskeyStatus> = {}): PasskeyStatus 
   enabled: true,
   unlocked: true,
   available: true,
-  lock_on_open: true,
   passkeys: [
     { id: "pk_1", name: "iPhone", created_at: "2026-11-01T04:00:00Z", last_used_at: null },
   ],
@@ -20,7 +19,7 @@ export const passkeyStatus = (over: Partial<PasskeyStatus> = {}): PasskeyStatus 
 
 /** GET /passkey for a member who hasn't set one up */
 export const noPasskey = (over: Partial<PasskeyStatus> = {}): PasskeyStatus =>
-  passkeyStatus({ enabled: false, lock_on_open: false, passkeys: [], ...over });
+  passkeyStatus({ enabled: false, passkeys: [], ...over });
 
 /** GET /p2p/me: 50,000 sats to spend, well inside the limits */
 export const p2pMe = (over: Partial<P2pMe> = {}): P2pMe => ({

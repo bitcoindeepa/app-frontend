@@ -9,7 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import fetchy from "@/lib/fetchy";
 import { refreshWebSession } from "@/lib/auth";
-import { unlockApp } from "@/lib/app-lock";
+import { unlockApp, writePasskeyHint } from "@/lib/app-lock";
 import { passkeyCancelled, passkeyErrorMessage } from "@/lib/passkey";
 import { haptic } from "@/platform";
 
@@ -37,6 +37,7 @@ export function PasskeyLoginButton({ onError }: { onError: (message: string | nu
       }>("/auth/passkey/options");
       const response = await startAuthentication({ optionsJSON: options });
       await fetchy.post("/auth/passkey/login", { attempt_id, response });
+      writePasskeyHint(true);
       unlockApp();
       // A new probe: one already running was sent before the cookie existed
       const session = await refreshWebSession({ fresh: true });

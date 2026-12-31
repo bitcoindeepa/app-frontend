@@ -13,10 +13,7 @@ import { useAppLock } from "@/hooks/useAppLock";
 
 // This file is the page a "Sign in with CeyPass" redirect came back to: the
 // mark startCeyPassLogin left is in sessionStorage before lib/app-lock loads.
-vi.hoisted(() => {
-  sessionStorage.setItem("bitcoin-deepa-login-started", String(Date.now()));
-  localStorage.setItem("bitcoin-deepa-ask-on-open", "true");
-});
+vi.hoisted(() => sessionStorage.setItem("bitcoin-deepa-login-started", String(Date.now())));
 
 const platform = vi.hoisted(() => ({ current: null as unknown as Platform }));
 vi.mock("@/platform", () => ({ usePlatform: () => platform.current }));
@@ -30,6 +27,7 @@ const status: PasskeyStatus = {
   enabled: true,
   unlocked: false,
   available: true,
+  lock_on_open: true,
   passkeys: [
     { id: "pk_1", name: "iPhone", created_at: "2026-11-01T00:00:00Z", last_used_at: null },
   ],

@@ -7,14 +7,14 @@ import { telegramPlatform, webPlatform } from "@/test/platform";
 import { renderHookWithClient } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
 import { signInWeb } from "@/test/session";
-import { getAppLockSnapshot, lockApp, readAskOnOpen, unlockApp } from "@/lib/app-lock";
+import { getAppLockSnapshot, lockApp, readPasskeyHint, unlockApp } from "@/lib/app-lock";
 import { PasskeyStepError } from "@/lib/passkey";
 import {
   useAddPasskey,
   usePasskeyApproval,
   usePasskeyStatus,
   useRemovePasskey,
-  useSetAskOnOpen,
+  useSetLockOnOpen,
   useUnlockWithPasskey,
   type ApprovalAction,
   type PasskeyStatus,
@@ -39,12 +39,13 @@ const passkey = (over: Partial<PasskeyStatus> = {}): PasskeyStatus => ({
   enabled: true,
   unlocked: true,
   available: true,
+  lock_on_open: true,
   passkeys: [
     { id: "pk_1", name: "iPhone", created_at: "2026-11-01T00:00:00Z", last_used_at: null },
   ],
   ...over,
 });
-const noPasskey = passkey({ enabled: false, passkeys: [] });
+const noPasskey = passkey({ enabled: false, lock_on_open: false, passkeys: [] });
 
 // What the browser hands back from each prompt (opaque to the app)
 const ASSERTION = { id: "cred-1", type: "public-key", response: { signature: "c2ln" } };
@@ -190,6 +191,7 @@ describe("usePasskeyApproval", () => {
       expect(registered[0].body).toEqual({ response: ATTESTATION, name: "Passkey" });
       // the new passkey is known to the app at once, and the app isn't locked behind it
       expect(queryClient.getQueryData(["passkey"])).toEqual(passkey());
+      expect(readPasskeyHint()).toBe(true);
       expect(getAppLockSnapshot()).toBe(false);
       // then the approval itself
       expect(approveOptions[0].body).toEqual(SEND);
@@ -249,6 +251,7 @@ describe("passkey changes", () => {
 
     expect(registered[0].body).toEqual({ response: ATTESTATION, name: "Passkey" });
     expect(queryClient.getQueryData(["passkey"])).toEqual(passkey());
+    expect(readPasskeyHint()).toBe(true);
     expect(getAppLockSnapshot()).toBe(false);
   });
 
@@ -294,42 +297,69 @@ describe("passkey changes", () => {
 
   it("removes a passkey; with none left the device stops expecting a lock", async () => {
     const removed = backend("DELETE", "/passkey/pk_1", noPasskey);
+    localStorage.setItem("bitcoin-deepa-passkey-on", "true");
     const { result, queryClient } = renderHookWithClient(() => useRemovePasskey());
 
     await act(() => result.current.mutateAsync("pk_1"));
 
     expect(removed).toHaveLength(1);
     expect(queryClient.getQueryData(["passkey"])).toEqual(noPasskey);
+    expect(readPasskeyHint()).toBe(false);
   });
 });
 
-describe("useSetAskOnOpen", () => {
-  const ASK_KEY = "bitcoin-deepa-ask-on-open";
-
+describe("useSetLockOnOpen", () => {
   it("turns the prompt on without asking for the passkey", async () => {
-    localStorage.removeItem(ASK_KEY);
-    const { result } = renderHookWithClient(() => useSetAskOnOpen());
+    const settings = backend("PATCH", "/passkey/settings", passkey({ lock_on_open: true }));
+    const { result } = renderHookWithClient(() => useSetLockOnOpen());
+
     await act(() => result.current.mutateAsync(true));
+
+    expect(settings[0].body).toEqual({ lock_on_open: true });
     expect(authenticate).not.toHaveBeenCalled();
-    expect(readAskOnOpen()).toBe(true);
+    expect(readPasskeyHint()).toBe(true);
   });
 
-  it("asks for the passkey to turn it off, even when already unlocked", async () => {
-    localStorage.setItem(ASK_KEY, "true");
-    backend("POST", "/passkey/unlock/options", { challenge: "unlock" });
-    const unlocks = backend("POST", "/passkey/unlock", passkey({ unlocked: true }));
-    const { result } = renderHookWithClient(() => useSetAskOnOpen());
+  it("turns it off straight away when this session is already unlocked", async () => {
+    backend("GET", "/passkey", passkey({ unlocked: true }));
+    const settings = backend("PATCH", "/passkey/settings", passkey({ lock_on_open: false }));
+    const { result } = renderHookWithClient(() => useSetLockOnOpen());
+
     await act(() => result.current.mutateAsync(false));
-    expect(unlocks).toHaveLength(1);
-    expect(readAskOnOpen()).toBe(false);
+
+    expect(authenticate).not.toHaveBeenCalled();
+    expect(settings[0].body).toEqual({ lock_on_open: false });
+    expect(readPasskeyHint()).toBe(false);
   });
 
-  it("leaves it on when that passkey prompt is closed", async () => {
-    localStorage.setItem(ASK_KEY, "true");
+  it("asks for the passkey first to turn it off from a locked session", async () => {
+    const order: string[] = [];
+    backend("GET", "/passkey", passkey({ unlocked: false }));
     backend("POST", "/passkey/unlock/options", { challenge: "unlock" });
+    backend("POST", "/passkey/unlock", () => {
+      order.push("unlock");
+      return passkey({ unlocked: true });
+    });
+    backend("PATCH", "/passkey/settings", () => {
+      order.push("settings");
+      return passkey({ unlocked: true, lock_on_open: false });
+    });
+    const { result } = renderHookWithClient(() => useSetLockOnOpen());
+
+    await act(() => result.current.mutateAsync(false));
+
+    expect(authenticate).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(["unlock", "settings"]);
+  });
+
+  it("leaves the setting on when that passkey prompt is closed", async () => {
+    backend("GET", "/passkey", passkey({ unlocked: false }));
+    backend("POST", "/passkey/unlock/options", { challenge: "unlock" });
+    const settings = backend("PATCH", "/passkey/settings", passkey({ lock_on_open: false }));
     authenticate.mockRejectedValue(notAllowed());
-    const { result } = renderHookWithClient(() => useSetAskOnOpen());
+    const { result } = renderHookWithClient(() => useSetLockOnOpen());
+
     await expect(act(() => result.current.mutateAsync(false))).rejects.toThrow();
-    expect(readAskOnOpen()).toBe(true);
+    expect(settings).toHaveLength(0);
   });
 });

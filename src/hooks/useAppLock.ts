@@ -14,15 +14,12 @@ import {
   getServerAppLockSnapshot,
   getUnlockNeededSnapshot,
   lockApp,
-  readAskOnOpen,
+  locksOnOpen,
+  readPasskeyHint,
   RELOCK_AFTER_MS,
   subscribeAppLock,
-  writeAskOnOpen,
+  writePasskeyHint,
 } from "@/lib/app-lock";
-
-/** This browser's "Ask when opening the app" (false on the server) */
-export const useAskOnOpen = (): boolean =>
-  useSyncExternalStore(subscribeAppLock, readAskOnOpen, () => false);
 
 /**
  * Whether the dashboard is behind the passkey lock screen. Web/PWA only
@@ -43,20 +40,20 @@ export function useAppLock(): boolean {
     getAppLockSnapshot,
     getServerAppLockSnapshot
   );
-  const askOnOpen = useAskOnOpen();
+  // Before GET /passkey answers, trust this device's hint so balances don't
+  // flash before the lock screen (localStorage; false on the server).
+  const hint = useSyncExternalStore(subscribeAppLock, readPasskeyHint, () => false);
   const unlockNeeded = useSyncExternalStore(subscribeAppLock, getUnlockNeededSnapshot, () => false);
   const justLoggedIn = useSyncExternalStore(subscribeAppLock, getJustLoggedInSnapshot, () => false);
+  const lockOnOpen = data ? locksOnOpen(data) : hint;
   useEffect(() => {
     if (!data) return;
-    // The last passkey was removed: nothing left to ask for
-    if (!data.enabled && askOnOpen) writeAskOnOpen(false);
-    // Prompt on open off: the launch lock doesn't apply
-    if (!data.enabled || !askOnOpen) clearLaunchLock();
-  }, [data, askOnOpen]);
+    writePasskeyHint(locksOnOpen(data));
+    // Prompt on open turned off: the launch lock doesn't apply
+    if (!locksOnOpen(data)) clearLaunchLock();
+  }, [data]);
 
-  // Before GET /passkey answers, trust the setting (it needs a passkey), so
-  // balances don't flash before the lock screen
-  const enabled = kind === "web" && (data ? data.enabled && data.available : askOnOpen);
+  const enabled = kind === "web" && (data ? data.enabled && data.available : hint);
 
   // Ask the backend again when it says this session must unlock (a 403
   // passkey_required) or the app relocks after the background: the cached
@@ -76,7 +73,7 @@ export function useAppLock(): boolean {
   }, [lockedLocally, required, queryClient]);
 
   useEffect(() => {
-    if (!enabled || !askOnOpen) return;
+    if (!enabled || !lockOnOpen) return;
     let hiddenAt: number | null = null;
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
@@ -87,10 +84,10 @@ export function useAppLock(): boolean {
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [enabled, askOnOpen]);
+  }, [enabled, lockOnOpen]);
 
   if (status !== "authenticated" || !enabled) return false;
-  if (!askOnOpen || justLoggedIn) return unlockNeeded;
+  if (!lockOnOpen || justLoggedIn) return unlockNeeded;
   // Before GET /passkey answers, the local state decides: locked on launch,
   // and not locked right after an unlock here (e.g. signing in with a
   // passkey), which would otherwise flash the lock and prompt again

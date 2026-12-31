@@ -9,17 +9,17 @@ import {
   useAddPasskey,
   usePasskeyStatus,
   useRemovePasskey,
-  useSetAskOnOpen,
+  useSetLockOnOpen,
 } from "@/hooks/query/usePasskey";
-import { useAskOnOpen } from "@/hooks/useAppLock";
+import { locksOnOpen } from "@/lib/app-lock";
 import { passkeyCancelled, passkeyErrorMessage } from "@/lib/passkey";
 import { haptic, usePlatform } from "@/platform";
 import { Icon } from "./icons";
 
 /**
  * Passkey lock settings. Web/PWA: add, see and remove passkeys, and choose
- * whether the app asks for one when it opens in this browser (off by default;
- * sends and sale payments ask either way). Inside
+ * whether the app asks for one when it opens (off by default; sends and sale
+ * payments ask either way). Inside
  * Telegram passkeys can't run, so it points to Telegram's own passcode lock.
  */
 export function PasskeySection() {
@@ -28,8 +28,7 @@ export function PasskeySection() {
   const { data } = usePasskeyStatus();
   const add = useAddPasskey();
   const remove = useRemovePasskey();
-  const setAskOnOpen = useSetAskOnOpen();
-  const askOnOpen = useAskOnOpen();
+  const setLockOnOpen = useSetLockOnOpen();
 
   if (!data) return null;
 
@@ -73,8 +72,8 @@ export function PasskeySection() {
     });
   };
 
-  const toggleAskOnOpen = (on: boolean) => {
-    setAskOnOpen.mutate(on, {
+  const toggleLockOnOpen = (on: boolean) => {
+    setLockOnOpen.mutate(on, {
       onSuccess: () => {
         haptic.notify("success");
         toast({
@@ -139,9 +138,9 @@ export function PasskeySection() {
               after={
                 <Switch
                   label="Ask for your passkey when opening the app"
-                  checked={setAskOnOpen.isPending ? setAskOnOpen.variables : askOnOpen}
-                  disabled={setAskOnOpen.isPending}
-                  onCheckedChange={toggleAskOnOpen}
+                  checked={setLockOnOpen.isPending ? setLockOnOpen.variables : locksOnOpen(data)}
+                  disabled={setLockOnOpen.isPending}
+                  onCheckedChange={toggleLockOnOpen}
                 />
               }
             />

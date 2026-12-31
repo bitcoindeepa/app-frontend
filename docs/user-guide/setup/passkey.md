@@ -4,7 +4,7 @@ In a web browser or the installed app, you can protect Bitcoin Deepa with a pass
 
 - **Approves every send and sale payment** you make in the browser. This is required, so the app asks you to set up a passkey the first time you send or sell.
 - **Lets you sign in** with **Sign in with passkey**, without going through Telegram.
-- **Locks the app**, if you want. Turn on **Ask when opening the app** and Bitcoin Deepa asks for your passkey every time you open it, and again after it has been in the background for a minute. It's off unless you turn it on, and applies only to the browser you turn it on in.
+- **Locks the app**, if you want. Turn on **Ask when opening the app** and Bitcoin Deepa asks for your passkey every time you open it, and again after it has been in the background for a minute. It's off unless you turn it on.
 
 {% hint style="info" %}
 Passkeys only work in the browser and the installed app. Inside Telegram, use Telegram's own passcode lock instead: in Telegram, go to **Settings › Privacy and Security**.

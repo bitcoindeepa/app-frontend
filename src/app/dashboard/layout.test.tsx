@@ -8,7 +8,7 @@ import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
 import { miniAppLogin, signInMiniApp, signInWeb, signOut } from "@/test/session";
 import { onUnauthorized } from "@/lib/auth";
-import { lockApp, unlockApp, writeAskOnOpen } from "@/lib/app-lock";
+import { lockApp, unlockApp } from "@/lib/app-lock";
 import { useRegisterUser } from "@/hooks/useRegisterUser";
 import DashboardLayout from "@/app/dashboard/layout";
 
@@ -58,7 +58,9 @@ function open(pathname = "/dashboard") {
 }
 
 /** What every dashboard page warms up, and the passkey status the lock reads */
-function memberData(passkey = passkeyStatus({ enabled: false, passkeys: [] })) {
+function memberData(
+  passkey = passkeyStatus({ enabled: false, lock_on_open: false, passkeys: [] })
+) {
   return {
     kyc: backend("GET", "/user/kyc/status", { status: "APPROVED" }),
     subscription: backend("GET", "/subscription/current", failWith(404, "No subscription")),
@@ -129,8 +131,6 @@ describe("the dashboard layout", () => {
   });
 
   describe("the passkey lock", () => {
-    beforeEach(() => act(() => writeAskOnOpen(true)));
-
     it("covers the dashboard and makes it unusable while locked", async () => {
       await signInWeb();
       memberData(passkeyStatus({ unlocked: false }));

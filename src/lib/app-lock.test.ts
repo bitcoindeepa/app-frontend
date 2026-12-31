@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const LOGIN_KEY = "bitcoin-deepa-login-started";
-const ASK_KEY = "bitcoin-deepa-ask-on-open";
+const HINT_KEY = "bitcoin-deepa-passkey-on";
 const MINUTE = 60_000;
 
 /** A fresh copy of the module, as on a page load: it decides then whether it starts locked */
@@ -238,26 +238,47 @@ describe("clearLaunchLock", () => {
   });
 });
 
-describe("“Ask when opening the app”", () => {
-  it("is off until turned on, and kept in localStorage", async () => {
+describe("locksOnOpen", () => {
+  it.each([
+    [{ enabled: true, lock_on_open: true }, true],
+    [{ enabled: true, lock_on_open: false }, false],
+    // an older backend without the setting always asked
+    [{ enabled: true }, true],
+    [{ enabled: false, lock_on_open: true }, false],
+    [{ enabled: false }, false],
+  ])("%j -> %s", async (status, expected) => {
     const lock = await loadAppLock();
-    const onChange = vi.fn();
-    lock.subscribeAppLock(onChange);
-    expect(lock.readAskOnOpen()).toBe(false);
+    expect(lock.locksOnOpen(status)).toBe(expected);
+  });
+});
 
-    lock.writeAskOnOpen(true);
-    expect(localStorage.getItem(ASK_KEY)).toBe("true");
-    expect(lock.readAskOnOpen()).toBe(true);
-
-    lock.writeAskOnOpen(false);
-    expect(localStorage.getItem(ASK_KEY)).toBeNull();
-    expect(lock.readAskOnOpen()).toBe(false);
-    expect(onChange).toHaveBeenCalledTimes(2);
+describe("the passkey hint", () => {
+  it("is off until written", async () => {
+    const lock = await loadAppLock();
+    expect(lock.readPasskeyHint()).toBe(false);
   });
 
-  it("ignores the old flag, which was set for everyone with a passkey", async () => {
-    localStorage.setItem("bitcoin-deepa-passkey-on", "true");
+  it("is kept in localStorage and removed when turned off", async () => {
     const lock = await loadAppLock();
-    expect(lock.readAskOnOpen()).toBe(false);
+    lock.writePasskeyHint(true);
+    expect(localStorage.getItem(HINT_KEY)).toBe("true");
+    expect(lock.readPasskeyHint()).toBe(true);
+
+    lock.writePasskeyHint(false);
+    expect(localStorage.getItem(HINT_KEY)).toBeNull();
+    expect(lock.readPasskeyHint()).toBe(false);
+  });
+
+  it("is off, without an error, when storage is blocked", async () => {
+    const lock = await loadAppLock();
+    const blocked = () => {
+      throw new DOMException("Blocked", "SecurityError");
+    };
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(blocked);
+    expect(lock.readPasskeyHint()).toBe(false);
+    expect(() => lock.writePasskeyHint(true)).not.toThrow();
+    expect(() => lock.writePasskeyHint(false)).not.toThrow();
   });
 });

@@ -122,7 +122,7 @@ export function PasskeySection() {
           <ListRow
             icon={<Icon name="lock" className="text-ink2" />}
             title="Add a passkey"
-            subtitle="Face ID, fingerprint or device PIN to approve sends and sales"
+            subtitle="Approves your sends and sales"
             after={
               <Button size="sm" loading={add.isPending} onClick={addPasskey}>
                 Set up

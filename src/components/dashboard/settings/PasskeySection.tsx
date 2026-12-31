@@ -17,10 +17,9 @@ import { haptic, usePlatform } from "@/platform";
 import { Icon } from "./icons";
 
 /**
- * Passkey lock settings. Web/PWA: add passkeys (the first one turns the
- * lock on), see and remove them (removing the last turns it off), and choose
- * whether the app asks for the passkey when it opens (on by default; sends
- * and sale payments ask either way). Inside
+ * Passkey lock settings. Web/PWA: add, see and remove passkeys, and choose
+ * whether the app asks for one when it opens (off by default; sends and sale
+ * payments ask either way). Inside
  * Telegram passkeys can't run, so it points to Telegram's own passcode lock.
  */
 export function PasskeySection() {
@@ -57,10 +56,8 @@ export function PasskeySection() {
       onSuccess: () => {
         haptic.notify("success");
         toast({
-          title: data.enabled ? "Passkey added" : "Passkey lock on",
-          description: data.enabled
-            ? undefined
-            : "We'll ask for your passkey when you open the app.",
+          title: "Passkey added",
+          description: data.enabled ? undefined : "We'll ask for it when you send or sell.",
         });
       },
       onError: (e) => {
@@ -109,7 +106,7 @@ export function PasskeySection() {
     remove.mutate(id, {
       onSuccess: () => {
         haptic.notify("success");
-        toast({ title: last ? "Passkey lock off" : "Passkey removed" });
+        toast({ title: "Passkey removed" });
       },
       onError: (e) => {
         haptic.notify("error");
@@ -124,8 +121,8 @@ export function PasskeySection() {
         {data.passkeys.length === 0 ? (
           <ListRow
             icon={<Icon name="lock" className="text-ink2" />}
-            title="Lock with a passkey"
-            subtitle="Face ID, fingerprint or device PIN when you open the app"
+            title="Add a passkey"
+            subtitle="Face ID, fingerprint or device PIN to approve sends and sales"
             after={
               <Button size="sm" loading={add.isPending} onClick={addPasskey}>
                 Set up

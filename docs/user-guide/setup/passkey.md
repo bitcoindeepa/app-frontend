@@ -2,9 +2,9 @@
 
 In a web browser or the installed app, you can protect Bitcoin Deepa with a passkey: Face ID, your fingerprint or your device PIN. A passkey does three things:
 
-- **Locks the app.** Bitcoin Deepa asks for your passkey every time you open it, and again after it has been in the background for a minute.
 - **Approves every send and sale payment** you make in the browser. This is required, so the app asks you to set up a passkey the first time you send or sell.
 - **Lets you sign in** with **Sign in with passkey**, without going through Telegram.
+- **Locks the app**, if you want. Turn on **Ask when opening the app** and Bitcoin Deepa asks for your passkey every time you open it, and again after it has been in the background for a minute. It's off unless you turn it on.
 
 {% hint style="info" %}
 Passkeys only work in the browser and the installed app. Inside Telegram, use Telegram's own passcode lock instead: in Telegram, go to **Settings › Privacy and Security**.
@@ -13,10 +13,10 @@ Passkeys only work in the browser and the installed app. Inside Telegram, use Te
 ## Set up a passkey
 
 1. Tap your picture at the top right to open **Profile & settings**.
-2. Under **App lock**, tap **Set up** next to **Lock with a passkey**.
+2. Under **App lock**, tap **Set up** next to **Add a passkey**.
 3. Approve the prompt from your device with Face ID, your fingerprint or your PIN.
 
-You see **Passkey lock on**. From now on the app asks for your passkey when you open it.
+You see **Passkey added**. To also lock the app, turn on **Ask when opening the app** under **App lock**.
 
 You can also set one up the first time you send or sell: the app shows **Set up a passkey**. Tap **Set up passkey** to do it there, or **Not now** to stop without sending anything.
 
@@ -27,7 +27,7 @@ Under **App lock** you see each passkey with the date it was added or last used.
 - **Add another passkey**: adds one for another phone or computer.
 - The bin icon next to a passkey removes it, after you confirm with **Remove**. You can't unlock with that passkey afterwards.
 
-Removing your last passkey turns the lock off: you see **Passkey lock off**, and the app stops asking for one.
+If you remove your last passkey, the app stops asking for one when it opens. You need to add a new one before you can send or sell.
 
 ## Unlocking
 

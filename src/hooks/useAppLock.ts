@@ -24,7 +24,7 @@ import {
 /**
  * Whether the dashboard is behind the passkey lock screen. Web/PWA only
  * (the Mini App can't use passkeys). With a passkey and the prompt on open
- * on (the default): locked when the app locked itself (every launch, after
+ * on (off by default): locked when the app locked itself (every launch, after
  * RELOCK_AFTER_MS in the background, or a 403 passkey_required) or the
  * backend says this session hasn't unlocked. With the prompt on open off:
  * only after a 403 passkey_required (sends and sale payments ask for their

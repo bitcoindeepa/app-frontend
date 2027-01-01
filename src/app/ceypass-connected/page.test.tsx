@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
 import { TELEGRAM_MINI_APP_URL } from "@/lib/constants";
 import CeyPassConnectedPage from "@/app/ceypass-connected/page";
 
 const nav = vi.hoisted(() => ({ params: new URLSearchParams() }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => nav.params }));
+
+afterEach(cleanup);
 
 function open(query: string) {
   nav.params = new URLSearchParams(query);
@@ -20,6 +22,25 @@ describe("/ceypass-connected (a Mini App connect, finished in the phone's browse
       TELEGRAM_MINI_APP_URL
     );
   });
+
+  it("sends a member who began on the web back to the web app", async () => {
+    open("from=web&ceypass=connected");
+    expect(await screen.findByRole("heading", { name: "CeyPass connected" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Back to Bitcoin Deepa" }).getAttribute("href")).toBe(
+      "/dashboard?tab=wallet"
+    );
+    expect(screen.queryByText(/Telegram/)).toBeNull();
+  });
+
+  it.each(["cancelled", "telegram_not_linked", "signed_out"])(
+    "began on the web, %s: back to the web app to link again",
+    async (code) => {
+      open(`from=web&ceypass_error=${code}`);
+      expect(await screen.findByText(/link Telegram again/)).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Back to Bitcoin Deepa" })).toBeTruthy();
+      expect(screen.queryByRole("link", { name: "Back to Telegram" })).toBeNull();
+    }
+  );
 
   it("says why it wasn't connected", async () => {
     open("ceypass_error=ceypass_in_use");

@@ -10,9 +10,10 @@
  *   account change with the prompt on open turned off
  * Unlocking with a passkey (POST /passkey/unlock) unlocks both.
  *
- * Signing in doesn't ask for the passkey: the page a "Sign in with CeyPass"
- * redirect lands on starts unlocked (startCeyPassLogin marks the login in
- * sessionStorage; this tab reads it once on load). The backend session stays
+ * Signing in doesn't ask for the passkey: the email login marks this page
+ * (markJustLoggedIn), and the page a CeyPass redirect lands on starts unlocked
+ * (startCeyPassLogin marks the login in sessionStorage; this tab reads it once
+ * on load, and drops it when they sign in here). The backend session stays
  * locked, so anything that needs the passkey (sends, sale payments, bank
  * accounts, passkey changes) still asks for it; the app locks again as usual
  * after RELOCK_AFTER_MS in the background or on the next launch.
@@ -36,6 +37,15 @@ export function markLoginStarted(): void {
     sessionStorage.setItem(LOGIN_KEY, String(Date.now()));
   } catch {
     // Storage blocked: the lock shows after the login, as before
+  }
+}
+
+/** The login this tab started is over: a later reload isn't its return */
+function forgetLoginStarted(): void {
+  try {
+    sessionStorage.removeItem(LOGIN_KEY);
+  } catch {
+    // Storage blocked: it was never saved either
   }
 }
 
@@ -71,6 +81,15 @@ export const getServerAppLockSnapshot = (): boolean => false;
 /** Whether the app was opened by a login just now (no prompt until it relocks) */
 export const getJustLoggedInSnapshot = (): boolean => justLoggedIn;
 
+/** Signed in without leaving the page (the email login): same as coming back from a login */
+export function markJustLoggedIn(): void {
+  forgetLoginStarted();
+  justLoggedIn = true;
+  locked = false;
+  unlockNeeded = false;
+  emit();
+}
+
 export function lockApp(): void {
   if (locked && !justLoggedIn) return;
   locked = true;
@@ -98,6 +117,7 @@ export function passkeyRequired(): void {
 }
 
 export function unlockApp(): void {
+  forgetLoginStarted();
   if (!locked && !unlockNeeded) return;
   locked = false;
   unlockNeeded = false;

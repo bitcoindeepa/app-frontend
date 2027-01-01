@@ -10,25 +10,25 @@ import { TELEGRAM_BOT_USERNAME, TELEGRAM_MINI_APP_URL } from "@/lib/constants";
 import { openMiniApp } from "@/lib/open-mini-app";
 import { usePlatform } from "@/platform";
 import { PasskeyLoginButton } from "@/components/auth/PasskeyLoginButton";
-import { CeyPassLoginButton } from "@/components/auth/CeyPassLoginButton";
-import { useCeyPassEnabled } from "@/hooks/query/useCeyPass";
+import { EmailLogin } from "@/components/auth/EmailLogin";
+import { useCeyPassKyc } from "@/hooks/query/useCeyPass";
 import { InstallButton } from "@/pwa";
 
 /**
  * Shown when the app is opened outside Telegram (a plain browser tab). The
- * web signs in with CeyPass or a passkey only; Telegram sign-in lives in the
- * Mini App ("Prefer Telegram?"). "Sign in with CeyPass" (CeyPassLoginButton,
- * shown once the backend says it's on) is a redirect through the backend,
- * which comes back with a session cookie; useSession then moves the user on.
- * A failed login comes back here with ?login_error=<code> (an old Telegram
+ * web signs in with an email code (CeyPass's dialog, EmailLogin, shown once
+ * the backend says CeyPass is on) or a passkey; Telegram sign-in lives in the
+ * Mini App ("Prefer Telegram?"). useSession then moves the user on.
+ * A failed CeyPass redirect comes back here with ?login_error=<code> (an old Telegram
  * sign-in link: telegram_web_login_removed). Members who added a passkey can
  * sign in with it instead (PasskeyLoginButton).
  */
 export default function BrowserLoginScreen() {
   const { isMobileDevice } = usePlatform();
-  const ceyPassEnabled = useCeyPassEnabled();
+  // The dialog's steps need the backend's CeyPass API key, like verification does
+  const emailLogin = useCeyPassKyc();
   // Only rendered on the client, once the platform is known
-  const [passkeyError, setPasskeyError] = useState<string | null>(null);
+  const [loginError, setLoginError] = useState<string | null>(null);
   const [urlError] = useState(() =>
     typeof window === "undefined"
       ? null
@@ -43,7 +43,7 @@ export default function BrowserLoginScreen() {
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }, []);
 
-  const error = passkeyError ?? urlError;
+  const error = loginError ?? urlError;
 
   return (
     <LandingShell themeToggle aria-label="Sign in to Bitcoin Deepa">
@@ -60,8 +60,8 @@ export default function BrowserLoginScreen() {
       </div>
 
       <div className="stagger mt-8 flex w-full flex-col gap-3">
-        {ceyPassEnabled && <CeyPassLoginButton className="w-full" />}
-        <PasskeyLoginButton onError={setPasskeyError} />
+        {emailLogin && <EmailLogin onError={setLoginError} />}
+        <PasskeyLoginButton onError={setLoginError} />
         {error && (
           <p role="alert" className="text-loss text-center text-[13px] font-semibold">
             {error}

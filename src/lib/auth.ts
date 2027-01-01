@@ -323,10 +323,10 @@ export function loginErrorMessage(code: string | null): string | null {
     case "not_configured":
       return "That sign-in isn't available right now.";
     case "ceypass_unavailable":
-      return "Sign in with CeyPass isn't available right now. Try again later.";
-    // An old "Sign in with Telegram" link: the web signs in with CeyPass now
+      return "Signing in isn't available right now. Try again later.";
+    // An old "Sign in with Telegram" link: the web signs in by email now
     case "telegram_web_login_removed":
-      return "Sign in with Telegram has moved. Sign in with CeyPass instead.";
+      return "Sign in with Telegram has moved. Continue with email instead.";
     case "rate_limited":
       return "Too many attempts. Please wait a minute and try again.";
     case "signed_out":

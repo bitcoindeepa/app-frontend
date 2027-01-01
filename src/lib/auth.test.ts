@@ -435,13 +435,10 @@ describe("web login errors", () => {
     ["missing_telegram_id", "Telegram didn't share your account ID. Please try again."],
     ["missing_link_id", "CeyPass didn't share your account. Please try again."],
     ["not_configured", "That sign-in isn't available right now."],
-    ["ceypass_unavailable", "Sign in with CeyPass isn't available right now. Try again later."],
+    ["ceypass_unavailable", "Signing in isn't available right now. Try again later."],
     ["rate_limited", "Too many attempts. Please wait a minute and try again."],
     ["signed_out", "Your session ended. Sign in, then connect CeyPass from Settings."],
-    [
-      "telegram_web_login_removed",
-      "Sign in with Telegram has moved. Sign in with CeyPass instead.",
-    ],
+    ["telegram_web_login_removed", "Sign in with Telegram has moved. Continue with email instead."],
     ["<script>alert(1)</script>", "Couldn't sign you in. Please try again."],
   ])("explains the login error %j", async (code, message) => {
     const auth = await loadAuth();

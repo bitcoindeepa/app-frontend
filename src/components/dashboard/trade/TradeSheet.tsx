@@ -4,6 +4,8 @@ import { useCallback, useState } from "react";
 import { cn } from "cn";
 import { Segmented } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
+import { useToast } from "@/components/ui/toast";
+import { SELL_DISABLED, SELL_PAUSED_TOAST } from "@/lib/kill-switch";
 import { useKycStatus } from "@/hooks/query/useKyc";
 import type { TradeKind } from "../sheets";
 import type { KycInfo } from "./flow";
@@ -33,6 +35,10 @@ export default function TradeSheet({
     approved: kycData?.status === "APPROVED",
   };
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
+  const toast = useToast();
+  // Selling paused (lib/kill-switch): the toggle stays on Buy and says why.
+  const changeKind = (next: TradeKind) =>
+    next === "sell" && SELL_DISABLED ? toast(SELL_PAUSED_TOAST) : setKind(next);
 
   // Both flows stay mounted so switching keeps each one's amount and prices.
   const buy = useBuyFlow({ kyc, close, open });
@@ -54,7 +60,7 @@ export default function TradeSheet({
     >
       {flow.showKindToggle && (
         <div className="px-4">
-          <Segmented options={KINDS} value={kind} onChange={setKind} label="Buy or sell" />
+          <Segmented options={KINDS} value={kind} onChange={changeKind} label="Buy or sell" />
         </div>
       )}
       <div

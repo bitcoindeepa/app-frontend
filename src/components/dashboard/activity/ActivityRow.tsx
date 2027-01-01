@@ -8,6 +8,7 @@ import { Emoji } from "@/components/ui/emoji";
 import { KeyValueList } from "@/components/ui/section";
 import { Sheet } from "@/components/ui/sheet";
 import { haptic } from "@/platform";
+import { useSheets } from "@/components/dashboard/sheets";
 import { ACTIVITY_ICON, ACTIVITY_TITLE, type ActivityEntry } from "@/lib/activity";
 import {
   LKR_SYMBOL,
@@ -68,6 +69,7 @@ export interface ActivityRowProps {
 }
 
 export function ActivityRow({ item, visible }: ActivityRowProps) {
+  const { openPurchase } = useSheets();
   const [open, setOpen] = useState(false);
   // The sheet mounts on first open only, not once per row in a long list
   const [mounted, setMounted] = useState(false);
@@ -97,6 +99,10 @@ export function ActivityRow({ item, visible }: ActivityRowProps) {
         aria-haspopup="dialog"
         onClick={() => {
           haptic.select();
+          if (item.buyOrderId) {
+            openPurchase(item.buyOrderId);
+            return;
+          }
           setMounted(true);
           setOpen(true);
         }}

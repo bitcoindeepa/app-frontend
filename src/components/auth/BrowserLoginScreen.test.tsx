@@ -7,7 +7,7 @@ import { setPlatform, webPlatform } from "@/test/platform";
 import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
 import { signOut } from "@/test/session";
-import { getSessionSnapshot } from "@/lib/auth";
+import { getSessionSnapshot, refreshWebSession } from "@/lib/auth";
 import { getAppLockSnapshot, lockApp, readPasskeyHint } from "@/lib/app-lock";
 import BrowserLoginScreen from "@/components/auth/BrowserLoginScreen";
 
@@ -84,6 +84,11 @@ describe("BrowserLoginScreen", () => {
 
   describe("Sign in with CeyPass", () => {
     it("leaves for the backend's CeyPass login, marked as a login", async () => {
+      // The backend said this browser is signed out (what shows this page)
+      backend("GET", "/auth/me", failWith(401, "Unauthorized"));
+      await act(async () => {
+        await refreshWebSession({ fresh: true });
+      });
       const { user } = open();
       await user.click(await screen.findByRole("button", { name: "Sign in with CeyPass" }));
       expect(assign).toHaveBeenCalledExactlyOnceWith(

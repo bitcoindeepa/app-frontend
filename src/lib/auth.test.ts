@@ -450,8 +450,10 @@ describe("web login errors", () => {
 });
 
 describe("Sign in with CeyPass", () => {
-  it("marks the login as started, then leaves for CeyPass", async () => {
+  it("marks the login as started once the backend said this browser is signed out, then leaves for CeyPass", async () => {
     const auth = await loadAuth();
+    fetchMock.mockResolvedValue(json(401, { message: "Unauthorized" }));
+    await auth.refreshWebSession();
     const assign = vi.fn();
     vi.stubGlobal("location", { assign });
     auth.startCeyPassLogin("/dashboard");
@@ -460,6 +462,28 @@ describe("Sign in with CeyPass", () => {
       `${API}/auth/ceypass/start?return_to=%2Fdashboard`
     );
   });
+
+  it.each([
+    ["while /auth/me hasn't answered", async () => {}],
+    [
+      "after /auth/me failed to answer",
+      async (auth: Awaited<ReturnType<typeof loadAuth>>) => {
+        fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+        await auth.refreshWebSession();
+      },
+    ],
+  ])(
+    "doesn't mark the login %s (a cancelled login could return to a live session)",
+    async (_when, before) => {
+      const auth = await loadAuth();
+      await before(auth);
+      const assign = vi.fn();
+      vi.stubGlobal("location", { assign });
+      auth.startCeyPassLogin("/dashboard");
+      expect(sessionStorage.getItem("bitcoin-deepa-login-started")).toBeNull();
+      expect(assign).toHaveBeenCalledOnce();
+    }
+  );
 
   it.each(["https://evil.example", "//evil.example", "javascript:alert(1)"])(
     "doesn't ask to come back to %s",

@@ -26,26 +26,26 @@ export const TELEGRAM_MINI_APP_DEEP_LINK =
     TELEGRAM_MINI_APP_NAME
   )}`;
 
+// Set (not append) startapp: the link may come from env with its own "startapp".
+const withStartParam = (link: string, startParam: string) => {
+  const url = new URL(link);
+  url.searchParams.set("startapp", startParam);
+  return url.toString();
+};
+
 /**
  * The Mini App with a start param (e.g. the web "Link your Telegram wallet"
  * step's one-time ticket), as a t.me link and as a tg:// deep link.
  */
 export const miniAppUrl = (startParam?: string | null) =>
-  startParam
-    ? `${TELEGRAM_MINI_APP_URL}?startapp=${encodeURIComponent(startParam)}`
-    : TELEGRAM_MINI_APP_URL;
+  startParam ? withStartParam(TELEGRAM_MINI_APP_URL, startParam) : TELEGRAM_MINI_APP_URL;
 export const miniAppDeepLink = (startParam?: string | null) =>
   startParam
-    ? `${TELEGRAM_MINI_APP_DEEP_LINK}&startapp=${encodeURIComponent(startParam)}`
+    ? withStartParam(TELEGRAM_MINI_APP_DEEP_LINK, startParam)
     : TELEGRAM_MINI_APP_DEEP_LINK;
 
 /** Personal invite link: opens the Mini App with the inviter's id as start param. */
-export const getInviteUrl = (userId: string) => {
-  // Set (not append) startapp: the URL may come from env with its own "?startapp".
-  const url = new URL(TELEGRAM_MINI_APP_URL);
-  url.searchParams.set("startapp", userId);
-  return url.toString();
-};
+export const getInviteUrl = (userId: string) => withStartParam(TELEGRAM_MINI_APP_URL, userId);
 
 // Base URL of the BitcoinDeepa-DCA-BE backend, called directly from the
 // browser with credentials (its CORS allows this app's origin, APP_URL).

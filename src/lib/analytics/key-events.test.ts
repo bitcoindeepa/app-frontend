@@ -124,6 +124,22 @@ describe("key events", () => {
     expect(posthog).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves a sign-up in CeyPass's small window to the page that opened it", async () => {
+    window.history.replaceState(null, "", "/?ceypass=signed_in&new_member=1");
+    window.name = "ceypass-sign-in";
+    window.opener = window;
+    try {
+      const a = await load();
+      a.takeNewMemberSignUp();
+      expect(posthog).not.toHaveBeenCalled();
+      // Still there for the page that opened it to read
+      expect(window.location.search).toBe("?ceypass=signed_in&new_member=1");
+    } finally {
+      window.name = "";
+      window.opener = null;
+    }
+  });
+
   it("counts nothing without the marker, and leaves the address alone", async () => {
     window.history.replaceState(null, "", "/dashboard?new_members=1");
     const a = await load();

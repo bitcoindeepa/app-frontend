@@ -138,6 +138,8 @@ export function track(event: AnalyticsEvent, props?: Props): void {
 
 /** The backend's mark on the return from a CeyPass sign-in that created the member */
 const NEW_MEMBER_PARAM = "new_member";
+/** The name @ceypass/sdk opens CeyPass's small window with */
+const CEYPASS_WINDOW = "ceypass-sign-in";
 
 /**
  * A CeyPass sign-in that created the member comes back with ?new_member=1
@@ -145,12 +147,15 @@ const NEW_MEMBER_PARAM = "new_member";
  * `sign_up` and taken off the address at once, so a reload or a copied link
  * never counts it again, and the Pixel, which only fires on clean URLs,
  * isn't held back. Not tied to this tab starting the sign-in: a new CeyPass
- * account may confirm its email in another tab and finish there.
+ * account may confirm its email in another tab and finish there. In CeyPass's
+ * small window the page that opened it counts it instead (EmailLogin) and
+ * closes the window.
  */
 export function takeNewMemberSignUp(): void {
   if (typeof window === "undefined") return;
   const url = new URL(window.location.href);
   if (!url.searchParams.has(NEW_MEMBER_PARAM)) return;
+  if (window.opener && window.name === CEYPASS_WINDOW) return;
   url.searchParams.delete(NEW_MEMBER_PARAM);
   window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   track("sign_up", { method: "ceypass" });

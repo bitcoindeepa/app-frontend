@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { stubLocation } from "@/test/dom";
-import { userMe } from "@/test/fixtures";
+import { noPasskey, passkeyStatus, userMe } from "@/test/fixtures";
 import { setPlatform, telegramPlatform, webPlatform } from "@/test/platform";
 import { usePlatform } from "@/platform";
 import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
 import { signInWeb, signOut } from "@/test/session";
+import { lockApp, unlockApp } from "@/lib/app-lock";
 import { getSessionSnapshot } from "@/lib/auth";
 import { CeyPassRow } from "@/components/dashboard/settings/CeyPassRow";
 
@@ -78,7 +79,21 @@ describe("CeyPassRow", () => {
     const status = { enabled: true, kyc: true, manage_url: "https://pass.test/profile" };
     const linked = () => userMe({ ceypass_link_id: "lnk_abcdefgh12" });
 
+    it("is gone while the passkey lock is on, so an open box never covers it", async () => {
+      backend("GET", "/auth/ceypass", status);
+      const passkey = backend("GET", "/passkey", passkeyStatus({ unlocked: true }));
+      const { queryClient } = open("/dashboard/profile", linked());
+      await vi.waitFor(() => expect(passkey).toHaveLength(1));
+      act(() => unlockApp());
+      await vi.waitFor(() => expect(document.querySelector("ceypass-profile")).not.toBeNull());
+
+      act(() => lockApp());
+      expect(document.querySelector("ceypass-profile")).toBeNull();
+      await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    });
+
     it("takes the place of Manage on the web, and its Log out ends the session here", async () => {
+      backend("GET", "/passkey", noPasskey());
       backend("GET", "/auth/ceypass", status);
       open("/dashboard/profile", linked());
       await vi.waitFor(() => expect(document.querySelector("ceypass-profile")).not.toBeNull());

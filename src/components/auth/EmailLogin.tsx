@@ -3,6 +3,7 @@
 import "@ceypass/sdk/browser";
 import { useRef } from "react";
 import type { CeyPassSignIn } from "@ceypass/sdk/browser";
+import type { CeyPassSignedIn } from "@/types/ceypass-elements";
 import { useTheme } from "@/app/context/theme";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -24,7 +25,7 @@ export function EmailLogin({ onError }: { onError: (message: string | null) => v
   const toast = useToast();
   const { theme } = useTheme();
 
-  const signedIn = async (event: CustomEvent<{ new_member?: boolean }>) => {
+  const signedIn = async (event: CustomEvent<CeyPassSignedIn>) => {
     if (event.detail.new_member) track("sign_up", { method: "ceypass" });
     markJustLoggedIn();
     // A new probe: one already running was sent before the cookie existed

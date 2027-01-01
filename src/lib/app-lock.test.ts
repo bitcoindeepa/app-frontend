@@ -116,6 +116,21 @@ describe("markLoginStarted", () => {
   });
 });
 
+describe("a login that finishes on this page", () => {
+  it.each(["markJustLoggedIn", "unlockApp"] as const)(
+    "%s ends the login this tab started: a reload is locked again",
+    async (finish) => {
+      const page = await loadAppLock();
+      page.markLoginStarted();
+      page[finish]();
+
+      const reload = await loadAppLock();
+      expect(reload.getAppLockSnapshot()).toBe(true);
+      expect(reload.getJustLoggedInSnapshot()).toBe(false);
+    }
+  );
+});
+
 describe("locking and unlocking", () => {
   it("unlocks, and tells subscribers", async () => {
     const lock = await loadAppLock();

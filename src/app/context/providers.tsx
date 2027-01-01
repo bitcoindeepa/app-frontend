@@ -14,6 +14,7 @@ import { walletJoinErrorMessage } from "@/lib/auth";
 import { CeyPassGate } from "@/components/auth/CeyPassGate";
 import { Analytics } from "@/components/analytics/Analytics";
 import { useResetOnWalletPick } from "@/hooks/query/useWallets";
+import { useResetOnMemberChange } from "@/hooks/useResetOnMemberChange";
 import { PushSync } from "@/components/push/PushSync";
 import ThemeProvider from "./theme";
 
@@ -59,6 +60,12 @@ function WalletPickReset() {
   return null;
 }
 
+/** Another member signed in on this page (the last one's session ended): start clean */
+function MemberChangeReset() {
+  useResetOnMemberChange();
+  return null;
+}
+
 function makeQueryClient() {
   return new QueryClient({
     defaultOptions: {
@@ -90,6 +97,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
           {/* Needs the query client (useSession). */}
           <RegisterUserOnLaunch />
           <WalletPickReset />
+          <MemberChangeReset />
           {/* Web / PWA: this device's push subscription follows the member */}
           <PushSync />
           <ToastProvider>

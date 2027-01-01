@@ -114,17 +114,21 @@ describe("BrowserLoginScreen", () => {
       expect(assign).not.toHaveBeenCalled();
     });
 
-    it("signs in without the lock asking for the passkey, and counts a new member once", async () => {
-      backend("GET", "/auth/me", { user: { telegram_id: "777", username: null } });
-      act(() => lockApp());
-      open();
-      await screen.findByRole("button", { name: "Continue with email" });
-      signedIn({ new_member: true });
-      await waitFor(() => expect(getSessionSnapshot().status).toBe("authenticated"));
-      expect(getAppLockSnapshot()).toBe(false);
-      expect(getJustLoggedInSnapshot()).toBe(true);
-      expect(track).toHaveBeenCalledExactlyOnceWith("sign_up", { method: "ceypass" });
-    });
+    // From CeyPass's small window it is the address's text
+    it.each([true, "1"])(
+      "signs in without the lock asking for the passkey, and counts a new member once (%j)",
+      async (newMember) => {
+        backend("GET", "/auth/me", { user: { telegram_id: "777", username: null } });
+        act(() => lockApp());
+        open();
+        await screen.findByRole("button", { name: "Continue with email" });
+        signedIn({ new_member: newMember });
+        await waitFor(() => expect(getSessionSnapshot().status).toBe("authenticated"));
+        expect(getAppLockSnapshot()).toBe(false);
+        expect(getJustLoggedInSnapshot()).toBe(true);
+        expect(track).toHaveBeenCalledExactlyOnceWith("sign_up", { method: "ceypass" });
+      }
+    );
 
     it("doesn't count a member who was here before, and says when the cookie was blocked", async () => {
       backend("GET", "/auth/me", failWith(401, "Unauthorized"));

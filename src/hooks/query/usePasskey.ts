@@ -32,8 +32,8 @@ export interface PasskeyStatus {
   /** Passkeys work here: a web session (never inside Telegram) */
   available: boolean;
   /**
-   * Ask for the passkey when the app opens (the member's setting, on by
-   * default; false without a passkey). Sends and sale payments ask either way.
+   * Ask for the passkey when the app opens (the member's setting, off by
+   * default). Sends and sale payments ask either way.
    */
   lock_on_open: boolean;
   passkeys: PasskeyView[];

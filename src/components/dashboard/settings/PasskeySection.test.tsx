@@ -70,21 +70,25 @@ describe("PasskeySection", () => {
   });
 
   describe("without a passkey", () => {
-    it("offers to set one up, which turns the lock on", async () => {
+    it("offers to set one up, with the prompt on open off", async () => {
       backend("POST", "/passkey/register/options", { challenge: "reg" });
-      const registered = backend("POST", "/passkey/register", passkeyStatus());
+      const registered = backend(
+        "POST",
+        "/passkey/register",
+        passkeyStatus({ lock_on_open: false })
+      );
       const { user } = await open(noPasskey());
-      expect(screen.getByText("Lock with a passkey")).toBeTruthy();
+      expect(screen.getByText("Add a passkey")).toBeTruthy();
       expect(screen.queryByRole("switch")).toBeNull();
 
       await user.click(screen.getByRole("button", { name: "Set up" }));
 
-      expect(await screen.findByText("Passkey lock on")).toBeTruthy();
-      expect(screen.getByText("We'll ask for your passkey when you open the app.")).toBeTruthy();
+      expect(await screen.findByText("Passkey added")).toBeTruthy();
+      expect(screen.getByText("We'll ask for it when you send or sell.")).toBeTruthy();
       expect(registered).toHaveLength(1);
-      // the new passkey is listed, with the setting on
+      // the new passkey is listed, with the setting off
       expect(await screen.findByText("iPhone")).toBeTruthy();
-      expect(lockSwitch().getAttribute("aria-checked")).toBe("true");
+      expect(lockSwitch().getAttribute("aria-checked")).toBe("false");
     });
 
     it("says nothing when the member closes the passkey prompt", async () => {
@@ -157,13 +161,13 @@ describe("PasskeySection", () => {
 
       await user.click(screen.getByRole("button", { name: "Remove iPhone" }));
 
-      expect(await screen.findByText("Passkey lock off")).toBeTruthy();
+      expect(await screen.findByText("Passkey removed")).toBeTruthy();
       expect(platform.confirm).toHaveBeenCalledWith(
         expect.objectContaining({
           message: "It's your only passkey, so the app will stop asking for one.",
         })
       );
-      expect(await screen.findByText("Lock with a passkey")).toBeTruthy();
+      expect(await screen.findByText("Add a passkey")).toBeTruthy();
     });
 
     it("removes nothing when the member says no", async () => {

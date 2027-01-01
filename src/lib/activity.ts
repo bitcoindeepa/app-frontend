@@ -1,6 +1,7 @@
 import type { ActivityItem, ActivityType, BotTransaction } from "@/lib/types";
 import type { DcaTransaction } from "@/hooks/query/useTransactionHistory";
 import type { SellOrder } from "@/hooks/query/useSell";
+import type { BuyOrder } from "@/hooks/query/useBuy";
 import { SELL_STATUS_BADGE } from "@/components/dashboard/sell/sell-status";
 
 type StatusDot = NonNullable<ActivityItem["statusDot"]>;
@@ -56,6 +57,8 @@ export type ActivityEntry = ActivityItem & {
     /** LKR taken as fees (gross minus the amount that bought BTC); only when the backend sent it */
     feeLkr?: number;
   };
+  /** A one-time buy PayHere hasn't confirmed: tapping the row opens its purchase sheet */
+  buyOrderId?: string;
 };
 
 export type ActivityCategory = "all" | "transactions" | "tasks" | "plans";
@@ -117,6 +120,29 @@ export function mapDcaTransactionToActivityItem(tx: DcaTransaction): ActivityEnt
           : undefined,
       transactionId: tx.id,
     },
+  };
+}
+
+// A one-time checkout PayHere hasn't confirmed yet: shown from the moment the
+// member is back from PayHere, until the purchase replaces it (or the checkout
+// expires unpaid). No sats yet, so the amount column reads "Confirming";
+// tapping it opens the purchase's live status sheet.
+export function mapPendingBuyToActivityItem(order: BuyOrder): ActivityEntry {
+  return {
+    id: `buy-order-${order.order_id}`,
+    type: "bitcoin_purchase",
+    detailLabel: "One-time Buy",
+    timestamp: order.created_at,
+    sats: 0,
+    lkr: order.amount_lkr,
+    statusDot: "orange",
+    settlement: {
+      status: "Confirming",
+      settledOn: order.created_at,
+      btcSats: 0,
+      transactionId: order.order_id,
+    },
+    buyOrderId: order.order_id,
   };
 }
 

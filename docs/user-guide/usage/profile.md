@@ -33,7 +33,7 @@ Choose **Auto** (follows your device), **Light** or **Dark**.
 
 ## App lock
 
-In a browser or the installed app, **Lock with a passkey** turns on the passkey lock and lists your passkeys. Inside Telegram this section points you to Telegram's own passcode lock instead. See [Lock the app with a passkey](../setup/passkey.md).
+In a browser or the installed app, you can add a passkey, see your passkeys, and choose whether the app asks for one when it opens. Inside Telegram this section points you to Telegram's own passcode lock instead. See [Lock the app with a passkey](../setup/passkey.md).
 
 ## Payout account
 

@@ -4,7 +4,7 @@
  * Mini App is never locked. The app locks itself:
  * - on every launch (a page load starts locked) and when it comes back after
  *   RELOCK_AFTER_MS in the background, if the member asks for the passkey
- *   when the app opens (GET /passkey `lock_on_open`, on by default)
+ *   when the app opens (GET /passkey `lock_on_open`, off by default)
  * - when the backend answers 403 passkey_required (fetchy calls
  *   passkeyRequired), e.g. the 12 h unlock ran out mid-session or a bank
  *   account change with the prompt on open turned off

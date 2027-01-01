@@ -10,8 +10,8 @@
  *   account change with the prompt on open turned off
  * Unlocking with a passkey (POST /passkey/unlock) unlocks both.
  *
- * Signing in doesn't ask for the passkey: the page a "Sign in with CeyPass"
- * redirect lands on starts unlocked (startCeyPassLogin marks the login in
+ * Signing in doesn't ask for the passkey: the email login marks this page
+ * (markJustLoggedIn), and the page a CeyPass redirect lands on starts unlocked (startCeyPassLogin marks the login in
  * sessionStorage; this tab reads it once on load). The backend session stays
  * locked, so anything that needs the passkey (sends, sale payments, bank
  * accounts, passkey changes) still asks for it; the app locks again as usual
@@ -70,6 +70,14 @@ export const getServerAppLockSnapshot = (): boolean => false;
 
 /** Whether the app was opened by a login just now (no prompt until it relocks) */
 export const getJustLoggedInSnapshot = (): boolean => justLoggedIn;
+
+/** Signed in without leaving the page (the email login): same as coming back from a login */
+export function markJustLoggedIn(): void {
+  justLoggedIn = true;
+  locked = false;
+  unlockNeeded = false;
+  emit();
+}
 
 export function lockApp(): void {
   if (locked && !justLoggedIn) return;

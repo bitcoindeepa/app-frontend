@@ -3,15 +3,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import { stubLocation } from "@/test/dom";
 import { userMe } from "@/test/fixtures";
-import { setPlatform, webPlatform } from "@/test/platform";
+import { setPlatform, telegramPlatform, webPlatform } from "@/test/platform";
 import { usePlatform } from "@/platform";
 import { renderScreen } from "@/test/render";
-import { backend, startBackend } from "@/test/server";
+import { backend, failWith, startBackend } from "@/test/server";
 import { signInWeb, signOut } from "@/test/session";
+import { getSessionSnapshot } from "@/lib/auth";
 import { CeyPassRow } from "@/components/dashboard/settings/CeyPassRow";
 
 vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("@ceypass/sdk/browser", async () => (await import("@/test/ceypass")).ceypassModule());
+vi.mock("@/app/context/theme", () => ({ useTheme: () => ({ theme: "light" }) }));
+const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace }) }));
 
 startBackend();
 
@@ -59,7 +63,7 @@ describe("CeyPassRow", () => {
     expect(screen.queryByText("Couldn't connect CeyPass")).toBeNull();
   });
 
-  it("links a connected member to CeyPass, with no way to disconnect", async () => {
+  it("without the profile box links a connected member to CeyPass, with no way to disconnect", async () => {
     backend("GET", "/auth/ceypass", { enabled: true, manage_url: "https://pass.test/profile" });
     const { user } = open("/dashboard/profile", userMe({ ceypass_link_id: "lnk_abcdefgh12" }));
     // A short label: a long one clipped on a narrow phone
@@ -68,6 +72,35 @@ describe("CeyPassRow", () => {
     expect(screen.getByText("Your details and bank accounts")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
+  });
+
+  describe("CeyPass's profile box", () => {
+    const status = { enabled: true, kyc: true, manage_url: "https://pass.test/profile" };
+    const linked = () => userMe({ ceypass_link_id: "lnk_abcdefgh12" });
+
+    it("takes the place of Manage on the web, and its Log out ends the session here", async () => {
+      backend("GET", "/auth/ceypass", status);
+      open("/dashboard/profile", linked());
+      await vi.waitFor(() => expect(document.querySelector("ceypass-profile")).not.toBeNull());
+      const box = document.querySelector("ceypass-profile")!;
+      expect(box.getAttribute("path")).toBe("https://api.test/auth/ceypass");
+      expect(box.getAttribute("ceypass-url")).toBe("https://pass.test");
+      expect(screen.queryByRole("button", { name: "Manage" })).toBeNull();
+
+      // The box ended the backend session already
+      backend("POST", "/auth/logout", failWith(401, "Unauthorized"));
+      box.dispatchEvent(new CustomEvent("ceypass-signed-out"));
+      await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+      expect(getSessionSnapshot().status).toBe("unauthenticated");
+    });
+
+    it("stays out of the Mini App, which keeps Manage", async () => {
+      setPlatform(telegramPlatform());
+      backend("GET", "/auth/ceypass", status);
+      open("/dashboard/profile", linked());
+      expect(await screen.findByRole("button", { name: "Manage" })).toBeTruthy();
+      expect(document.querySelector("ceypass-profile")).toBeNull();
+    });
   });
 
   it("offers Connect again when Bitcoin Deepa lost access to their CeyPass", async () => {

@@ -711,6 +711,16 @@ html[data-theme="light"] .logo-glow {
 [data-loading] .logo-float {
   animation: logo-float 2.4s ease-in-out infinite;
 }
+/* CeyPass's login dialog and profile box (@ceypass/sdk) in our colours. */
+ceypass-sign-in,
+ceypass-profile {
+  --ceypass-accent: var(--primary);
+  --ceypass-on-accent: var(--primary-foreground);
+  --ceypass-background: var(--card);
+  --ceypass-text: var(--foreground);
+  --ceypass-radius: 12px;
+  --ceypass-font: var(--font-sans);
+}
 /* Indeterminate bar under the logo while the start screen waits. */
 .loading-bar {
   position: relative;

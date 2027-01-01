@@ -8,10 +8,23 @@ import { renderScreen } from "@/test/render";
 import { backend, failWith, startBackend } from "@/test/server";
 import { signOut } from "@/test/session";
 import { getSessionSnapshot } from "@/lib/auth";
-import { getAppLockSnapshot, lockApp, readPasskeyHint } from "@/lib/app-lock";
+import {
+  getAppLockSnapshot,
+  getJustLoggedInSnapshot,
+  lockApp,
+  readPasskeyHint,
+} from "@/lib/app-lock";
+import { track } from "@/lib/analytics";
+import { openCeyPassDialog } from "@/test/ceypass";
 import BrowserLoginScreen from "@/components/auth/BrowserLoginScreen";
 
 vi.mock("@/platform", async () => (await import("@/test/platform")).platformModule());
+vi.mock("@ceypass/sdk/browser", async () => (await import("@/test/ceypass")).ceypassModule());
+vi.mock("@/app/context/theme", () => ({ useTheme: () => ({ theme: "light" }) }));
+vi.mock("@/lib/analytics", async (original) => ({
+  ...(await original<typeof import("@/lib/analytics")>()),
+  track: vi.fn(),
+}));
 vi.mock("@simplewebauthn/browser", async (original) => ({
   ...(await original<typeof import("@simplewebauthn/browser")>()),
   browserSupportsWebAuthn: vi.fn(),
@@ -49,21 +62,23 @@ function notAllowed() {
 
 beforeEach(() => {
   // Whether the backend has Sign in with CeyPass on
-  backend("GET", "/auth/ceypass", { enabled: true });
+  backend("GET", "/auth/ceypass", { enabled: true, kyc: true });
   setPlatform(webPlatform());
   signOut();
   sessionStorage.clear();
   localStorage.clear();
   replaceState.mockReset();
+  openCeyPassDialog.mockReset();
+  vi.mocked(track).mockReset();
   supportsPasskeys.mockReset().mockReturnValue(true);
   authenticate.mockReset().mockResolvedValue(ASSERTION as never);
 });
 
 describe("BrowserLoginScreen", () => {
   describe("no Telegram sign-in on the web", () => {
-    it("offers CeyPass and passkey only", async () => {
+    it("offers email and passkey only", async () => {
       open();
-      expect(await screen.findByRole("button", { name: "Sign in with CeyPass" })).toBeTruthy();
+      expect(await screen.findByRole("button", { name: "Continue with email" })).toBeTruthy();
       expect(screen.getByRole("button", { name: "Sign in with passkey" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: /Telegram/ })).toBeNull();
     });
@@ -74,36 +89,63 @@ describe("BrowserLoginScreen", () => {
       expect(document.querySelector("iframe")).toBeNull();
     });
 
-    it("sends an old Telegram sign-in link to CeyPass", () => {
+    it("sends an old Telegram sign-in link to the email login", () => {
       open("/?login_error=telegram_web_login_removed");
       expect(screen.getByRole("alert").textContent).toBe(
-        "Sign in with Telegram has moved. Sign in with CeyPass instead."
+        "Sign in with Telegram has moved. Continue with email instead."
       );
     });
   });
 
-  describe("Sign in with CeyPass", () => {
-    it("leaves for the backend's CeyPass login, marked as a login", async () => {
+  describe("Continue with email", () => {
+    const login = () => document.querySelector("ceypass-sign-in")!;
+    /** CeyPass's dialog says the backend handled the login */
+    const signedIn = (detail = {}) =>
+      act(() => void login().dispatchEvent(new CustomEvent("ceypass-signed-in", { detail })));
+
+    it("opens CeyPass's dialog for the backend's login, with email only", async () => {
       const { user } = open();
-      await user.click(await screen.findByRole("button", { name: "Sign in with CeyPass" }));
-      expect(assign).toHaveBeenCalledExactlyOnceWith(
-        "https://api.test/auth/ceypass/start?return_to=%2Fdashboard%3Ftab%3Dwallet"
-      );
+      await user.click(await screen.findByRole("button", { name: "Continue with email" }));
+      expect(openCeyPassDialog).toHaveBeenCalledOnce();
+      expect(login().getAttribute("path")).toBe("https://api.test/auth/ceypass");
+      expect(login().getAttribute("methods")).toBe("email");
+      // for a login that finishes on CeyPass and comes back in this tab
       expect(sessionStorage.getItem("bitcoin-deepa-login-started")).not.toBeNull();
+      expect(assign).not.toHaveBeenCalled();
     });
 
-    it("is hidden while the backend has it off", async () => {
-      const status = backend("GET", "/auth/ceypass", { enabled: false });
+    it("signs in without the lock asking for the passkey, and counts a new member once", async () => {
+      backend("GET", "/auth/me", { user: { telegram_id: "777", username: null } });
+      act(() => lockApp());
       open();
-      await waitFor(() => expect(status).toHaveLength(1));
-      expect(screen.queryByRole("button", { name: "Sign in with CeyPass" })).toBeNull();
+      await screen.findByRole("button", { name: "Continue with email" });
+      signedIn({ new_member: true });
+      await waitFor(() => expect(getSessionSnapshot().status).toBe("authenticated"));
+      expect(getAppLockSnapshot()).toBe(false);
+      expect(getJustLoggedInSnapshot()).toBe(true);
+      expect(track).toHaveBeenCalledExactlyOnceWith("sign_up", { method: "ceypass" });
     });
 
-    it("is hidden when the backend can't say (an older one answers 404)", async () => {
-      const status = backend("GET", "/auth/ceypass", failWith(404, "Not Found"));
+    it("doesn't count a member who was here before, and says when the cookie was blocked", async () => {
+      backend("GET", "/auth/me", failWith(401, "Unauthorized"));
+      open();
+      await screen.findByRole("button", { name: "Continue with email" });
+      signedIn({ new_member: false });
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        "You're signed in, but your account couldn't be loaded. Reload the page to continue."
+      );
+      expect(track).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["while the backend has it off", { enabled: false }],
+      ["without the backend's CeyPass API key", { enabled: true, kyc: false }],
+      ["when the backend can't say", failWith(404, "Not Found")],
+    ])("is hidden %s", async (_, answer) => {
+      const status = backend("GET", "/auth/ceypass", answer);
       open();
       await waitFor(() => expect(status).toHaveLength(1));
-      expect(screen.queryByRole("button", { name: "Sign in with CeyPass" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Continue with email" })).toBeNull();
     });
 
     it("explains a CeyPass error the backend sent back", () => {
@@ -142,7 +184,7 @@ describe("BrowserLoginScreen", () => {
       supportsPasskeys.mockReturnValue(false);
       open();
       expect(screen.queryByRole("button", { name: "Sign in with passkey" })).toBeNull();
-      expect(await screen.findByRole("button", { name: "Sign in with CeyPass" })).toBeTruthy();
+      expect(await screen.findByRole("button", { name: "Continue with email" })).toBeTruthy();
     });
 
     it("signs in, already unlocked, so the lock doesn't ask a second time", async () => {
